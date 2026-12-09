@@ -32,6 +32,7 @@ from .agent_bootstrap import router as agent_router
 from .auth import router as auth_router
 from .config import settings
 from .db import SessionLocal, get_db
+from .keycloak_routes import router as keycloak_router
 from .operations import REGISTRY, Context, dispatch, operation
 from .security import SCOPES, authenticate, aware, digest, fail, membership
 from .version import VERSION
@@ -87,6 +88,7 @@ async def lifespan(app):
 app = FastAPI(title="UCaseLab API", version=VERSION, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings().allowed_hosts.split(","))
 app.include_router(auth_router)
+app.include_router(keycloak_router)
 app.include_router(agent_router)
 
 
@@ -132,7 +134,9 @@ async def boundaries(request, call_next):
         )
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Referrer-Policy"] = (
+        "no-referrer" if request.url.path.startswith("/api/auth/keycloak") else "same-origin"
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
     return response

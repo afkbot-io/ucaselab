@@ -1,6 +1,9 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .keycloak import validate_config
 
 
 class Settings(BaseSettings):
@@ -12,6 +15,9 @@ class Settings(BaseSettings):
     encryption_key: str = ""
     cookie_secure: bool = False
     session_days: int = 14
+    keycloak_issuer: str = ""
+    keycloak_client_id: str = ""
+    keycloak_client_secret: SecretStr = SecretStr("")
     email_enabled: bool = True
     smtp_host: str = "localhost"
     smtp_port: int = 10259
@@ -26,6 +32,9 @@ class Settings(BaseSettings):
 
     def validate_runtime(self):
         import base64
+
+        validate_config(self.keycloak_issuer, self.keycloak_client_id,
+                        self.keycloak_client_secret.get_secret_value(), self.environment == "production")
 
         if len(self.secret_key) < 32:
             raise RuntimeError("SECRET_KEY must contain at least 32 random characters")
