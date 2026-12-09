@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 
 from .config import settings
 from .db import get_db
+from .keycloak_routes import link_after_password
 from .models import AuthChallenge, Invitation, Membership, Outbox, Session, User, now
 from .security import (
     DUMMY_HASH,
@@ -44,6 +45,7 @@ class Register(Input):
 class Login(Input):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    link_keycloak: bool = False
 
 
 class EmailInput(Input):
@@ -107,7 +109,7 @@ def create_session(db, user, response):
 
 @router.get("/config")
 def auth_config():
-    return {"email_enabled": settings().email_enabled}
+    return {"email_enabled": settings().email_enabled, **({"keycloak_enabled": True} if settings().keycloak_issuer else {})}
 
 
 @router.post("/register", status_code=202)
@@ -156,6 +158,8 @@ def login(data: Login, request: Request, response: Response, db=Depends(get_db))
         fail("EMAIL_NOT_VERIFIED", "Подтвердите почту. Можно запросить новое письмо", 403)
     if password_hasher.check_needs_rehash(user.password_hash):
         user.password_hash = password_hasher.hash(data.password)
+    if data.link_keycloak:
+        link_after_password(request, response, db, user)
     result = create_session(db, user, response)
     db.commit()
     return result

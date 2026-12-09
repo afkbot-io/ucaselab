@@ -49,7 +49,7 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
     };
   }, []);
   const config = useLoad(
-    () => request<{ email_enabled: boolean }>("/auth/config"),
+    () => request<{ email_enabled: boolean; keycloak_enabled?: boolean }>("/auth/config"),
     [],
   );
   const registration = kind === "register",
@@ -85,6 +85,12 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
       <Loading />
     );
   const mailEnabled = config.data.email_enabled;
+  const keycloakEnabled = kind === "login" && config.data.keycloak_enabled && !token;
+  const keycloakStatus = params.get("keycloak");
+  const linking = keycloakEnabled && keycloakStatus === "link";
+  const keycloakHref = "/api/auth/keycloak/login?" + new URLSearchParams({
+    returnTo: sessionStorage.getItem("after_login") || "/",
+  });
   const mailUnavailable = !mailEnabled && (reset || link || resend) && !token;
   const heading = token
     ? reset
@@ -169,6 +175,8 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
                       ? "Отправим новую ссылку подтверждения."
                       : "Продолжите работу с проектами и сценариями."}
           </p>
+          {keycloakStatus === "failed" && keycloakEnabled && <div className="error" role="alert">Не удалось войти через Keycloak. Повторите попытку или войдите по паролю.</div>}
+          {linking && <p>Введите email и пароль UCaseLab, чтобы связать существующий аккаунт с Keycloak.</p>}
           {mailUnavailable ? (
             <Link to="/auth/login" className="text-link">
               Вернуться ко входу
@@ -226,7 +234,7 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
                   setMessage(r.message || "Проверьте почту");
                   return;
                 }
-                await auth("login", { email, password });
+                await auth("login", { email, password, ...(linking && { link_keycloak: true }) });
                 if (!active.current) return;
                 await onLogin();
                 if (!active.current) return;
@@ -298,9 +306,10 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
                     ? "Сохранить пароль"
                     : reset || link || resend
                     ? "Отправить ссылку"
-                    : "Войти"}
+                    : linking ? "Связать аккаунт и войти" : "Войти"}
                 <ArrowRight size={16} />
               </Button>
+              {keycloakEnabled && <a className="text-link" href={linking ? "/auth/login" : keycloakHref}>{linking ? "Войти без привязки" : "Войти через Keycloak"}</a>}
               {token && reset && mailEnabled && <Link to="/auth/reset" className="text-link">Запросить новую ссылку</Link>}
               {registration ? (
                 <p className="auth-switch">
