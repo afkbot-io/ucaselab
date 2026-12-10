@@ -5,7 +5,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { ArrowRight, Check, Layers2, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Layers2 } from "lucide-react";
 import { ApiError, auth, request } from "./api";
 import { Button, ErrorState, Field, Form, Loading, useLoad } from "./ui";
 export function Brand() {
@@ -87,8 +87,9 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
   const mailEnabled = config.data.email_enabled;
   const keycloakStatus = kind === "login" ? params.get("keycloak") : null;
   const linking = config.data.keycloak_enabled && keycloakStatus === "link";
+  const singleSignOn = config.data.keycloak_enabled && !token && kind === "login" && !linking;
   const keycloakError = keycloakStatus === "failed"
-    ? "Вход через Keycloak не завершён. Начните его заново или войдите по паролю."
+    ? "Не удалось войти через Keycloak. Попробуйте ещё раз."
     : keycloakStatus === "denied"
       ? "Для вашего аккаунта не выдан доступ к UCaseLab в Keycloak."
       : "";
@@ -98,90 +99,28 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
       ? "Новый пароль"
       : "Подтверждаем почту"
     : registration
-      ? "Создайте рабочее пространство"
+      ? "Регистрация"
       : reset
         ? "Восстановление доступа"
         : link
           ? "Вход по ссылке"
           : resend
             ? "Подтвердите почту"
-            : "С возвращением";
+            : "Вход";
   return (
     <div className="auth-layout">
-      <aside className="auth-aside">
-        <Link to="/">
-          <Brand />
-        </Link>
-        <div className="auth-story">
-          <span className="auth-pill">
-            <span />
-            Рабочее пространство команды
-          </span>
-          <h1>
-            От сценария
-            <br />к проверенному
-            <br />
-            <em>результату.</em>
-          </h1>
-          <p>
-            Функционал, данные и история проверок — в одном месте. Для вашей
-            команды и ИИ-агентов.
-          </p>
-          <div className="auth-diagram">
-            <div>
-              <span>01</span>
-              <strong>Юзер-кейс</strong>
-              <small>Что должно происходить</small>
-            </div>
-            <i />
-            <div>
-              <span>02</span>
-              <strong>План и проверка</strong>
-              <small>Что произошло на самом деле</small>
-            </div>
-            <i />
-            <div>
-              <span>03</span>
-              <strong>Отчёт</strong>
-              <small>Результат, которому можно доверять</small>
-            </div>
-          </div>
-        </div>
-        <span className="auth-footer">Сценарии. Данные. Доказательства.</span>
-      </aside>
       <main className="auth-main">
         <div className="auth-form">
-          <div className="auth-icon">
-            {message ? (
-              <Check size={28} />
-            ) : reset ? (
-              <ShieldCheck size={28} />
-            ) : (
-              <Mail size={28} />
-            )}
-          </div>
+          <Brand />
           <h2>{heading}</h2>
-          <p>
-            {registration
-              ? mailEnabled
-                ? "Зарегистрируйтесь по рабочей почте. После подтверждения адреса можно создать проект и пригласить команду."
-                : "Укажите email для входа и придумайте пароль. После регистрации можно сразу создать проект и пригласить команду."
-              : mailUnavailable
-                ? "Отправка писем отключена. Для входа используйте email и пароль. Если пароль потерян, обратитесь к владельцу сервера."
-                : reset
-                  ? token ? "Установите новый пароль для вашего аккаунта." : "Отправим ссылку для установки нового пароля."
-                  : link
-                    ? "Войдите без пароля: отправим одноразовую ссылку на почту."
-                    : resend
-                      ? "Отправим новую ссылку подтверждения."
-                      : "Продолжите работу с проектами и сценариями."}
-          </p>
+          {mailUnavailable && <p>Отправка писем отключена. Обратитесь к администратору.</p>}
           {keycloakError && <p className="error" role="alert">{keycloakError}</p>}
           {linking && <p className="note">Войдите по паролю UCaseLab, чтобы связать существующий аккаунт с Keycloak.</p>}
-          {!token && kind === "login" && config.data.keycloak_enabled && !linking && (
-            <a className="text-link" href="/api/auth/keycloak/login">Войти через Keycloak</a>
-          )}
-          {mailUnavailable ? (
+          {singleSignOn ? (
+            <Button type="button" className="full" onClick={() => window.location.assign("/api/auth/keycloak/login")}>
+              Войти через Keycloak
+            </Button>
+          ) : mailUnavailable ? (
             <Link to="/auth/login" className="text-link">
               Вернуться ко входу
             </Link>
@@ -338,9 +277,6 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
             </Form>
           )}
         </div>
-        <small className="auth-main-footer">
-          UCaseLab — сценарии и результаты проверок
-        </small>
       </main>
     </div>
   );

@@ -18,12 +18,12 @@ test("token access edits preserve the bearer, refresh projects and handle errors
   const name = "Динамический агент " + randomUUID().slice(0, 8);
   await page.goto(`/p/${workspace.project.id}/cases`);
   await page.goto("/profile?tab=mcp");
-  await page.getByRole("button", { name: "Создать токен", exact: true }).click();
-  let dialog = page.getByRole("dialog", { name: "Новый MCP-токен", exact: true });
+  await page.getByRole("button", { name: "Выпустить токен", exact: true }).click();
+  let dialog = page.getByRole("dialog", { name: "Новый токен", exact: true });
   await dialog.getByLabel("Название", { exact: true }).fill(name);
   await expect(dialog.getByRole("radio", { name: "Выбранные проекты", exact: true })).toBeChecked();
   await dialog.getByRole("radio", { name: "Все проекты", exact: true }).check();
-  await dialog.getByRole("button", { name: "Создать токен", exact: true }).click();
+  await dialog.getByRole("button", { name: "Выпустить токен", exact: true }).click();
   const reveal = page.getByRole("dialog", { name: "Сохраните токен сейчас", exact: true });
   const raw = await reveal.getByLabel("Созданный MCP-токен", { exact: true }).inputValue();
   await reveal.getByRole("button", { name: "Токен сохранён", exact: true }).click();
@@ -119,11 +119,11 @@ test("access forms fit narrow screens and themes with keyboard and accessible la
   await api.call("update_project", workspace.project.id, {
     name: "ДлинноеИмяПроекта".repeat(9), expected_version: workspace.project.version,
   });
-  await page.getByRole("button", { name: "Создать токен", exact: true }).click();
-  const create = page.getByRole("dialog", { name: "Новый MCP-токен", exact: true });
+  await page.getByRole("button", { name: "Выпустить токен", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "Новый токен", exact: true });
   await create.getByLabel("Название", { exact: true }).fill(name);
   await create.getByRole("radio", { name: "Все проекты", exact: true }).check();
-  await create.getByRole("button", { name: "Создать токен", exact: true }).click();
+  await create.getByRole("button", { name: "Выпустить токен", exact: true }).click();
   await page.getByRole("button", { name: "Токен сохранён", exact: true }).click();
   expect(profileRequests).toBe(0);
   for (const theme of ["light", "dark"] as const) {
@@ -131,8 +131,8 @@ test("access forms fit narrow screens and themes with keyboard and accessible la
     await page.reload();
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 960 });
-      await page.getByRole("button", { name: "Создать токен", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Новый MCP-токен", exact: true });
+      await page.getByRole("button", { name: "Выпустить токен", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Новый токен", exact: true });
       await dialog.getByRole("radio", { name: "Все проекты", exact: true }).check();
       await expectNoOverflow(page);
       const box = await dialog.boundingBox();
@@ -189,8 +189,8 @@ test("empty catalogue and catalogue retry explain access without losing selectio
   await page.route("**/api/actions/list_projects", route => route.fulfill({
     json: { items: [], total: 0, next_offset: null },
   }));
-  await page.getByRole("button", { name: "Создать токен", exact: true }).click();
-  const create = page.getByRole("dialog", { name: "Новый MCP-токен", exact: true });
+  await page.getByRole("button", { name: "Выпустить токен", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "Новый токен", exact: true });
   await expect(create).toContainText("Нет доступных активных проектов");
   // A stale session selection is still explicit; no new selection is inferred as all.
   const access = create.getByRole("group", { name: "Доступ к проектам", exact: true });
@@ -198,18 +198,18 @@ test("empty catalogue and catalogue retry explain access without losing selectio
   const staleCount = await staleSelections.count();
   for (let index = 0; index < staleCount; index++) await staleSelections.first().press("Space");
   await expect(staleSelections).toHaveCount(0);
-  await expect(create.getByRole("button", { name: "Создать токен", exact: true })).toBeDisabled();
+  await expect(create.getByRole("button", { name: "Выпустить токен", exact: true })).toBeDisabled();
   await create.getByRole("radio", { name: "Все проекты", exact: true }).check();
   const name = "Пустой каталог " + randomUUID().slice(0, 8);
   await create.getByLabel("Название", { exact: true }).fill(name);
-  await create.getByRole("button", { name: "Создать токен", exact: true }).click();
+  await create.getByRole("button", { name: "Выпустить токен", exact: true }).click();
   await page.getByRole("button", { name: "Токен сохранён", exact: true }).click();
   await page.unroute("**/api/actions/list_projects");
   const row = page.locator("tr").filter({ hasText: name });
   await row.getByRole("button", { name: "Изменить доступ", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Изменить доступ", exact: true });
   await edit.getByRole("radio", { name: "Выбранные проекты", exact: true }).check();
-  await expect(edit).toContainText("токен не получит доступ ни к одному проекту");
+  await expect(edit).toContainText("У токена не будет доступа к проектам");
   await edit.getByRole("checkbox", { name: workspace.project.name, exact: false }).check();
   await edit.getByRole("button", { name: "Сохранить доступ", exact: true }).click();
   await page.route("**/api/actions/list_projects", route => route.fulfill({ status: 500,

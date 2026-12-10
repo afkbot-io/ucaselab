@@ -141,6 +141,7 @@ def list_use_cases(
     offset: Offset = 0,
     without_folder: bool = False,
     include_subfolders: bool = False,
+    include_content: bool = False,
     status: Literal["all", "published", "draft"] = "all",
     tags: list[str] = [],
     platforms: list[str] = [],
@@ -151,7 +152,9 @@ def list_use_cases(
         "created", "created_desc", "updated", "updated_desc", "title", "title_desc", "key", "priority"
     ] = "created",
 ):
-    """Найти видимые юзер-кейсы. Все теги и платформы применяются вместе; limit/offset и next_offset — постраничная выдача. Поиск по словам в номере и содержимом. Черновики доступны QA, разработчику — только публикации."""
+    """Найти видимые юзер-кейсы. Все теги и платформы применяются вместе; limit/offset и next_offset — постраничная выдача. Поиск по словам в номере и содержимом. include_content возвращает содержимое видимых ревизий, до 25 кейсов за страницу. Черновики доступны QA, разработчику — только публикации."""
+    if include_content:
+        limit = min(limit, 25)
     query = visible_case_query(ctx, archived)
     counts = ctx.db.execute(
         select(m.UseCase.folder_id, func.count())
@@ -205,7 +208,8 @@ def list_use_cases(
     column = columns[sort.removesuffix("_desc")]
     query = query.order_by(column.desc() if sort.endswith("_desc") else column, m.UseCase.id)
     result = [
-        case_data(ctx, c, loaded=(r, p)) for c, r, p in ctx.db.execute(query.limit(limit).offset(offset))
+        case_data(ctx, c, include_content=include_content, loaded=(r, p))
+        for c, r, p in ctx.db.execute(query.limit(limit).offset(offset))
     ]
     return {
         "items": result,

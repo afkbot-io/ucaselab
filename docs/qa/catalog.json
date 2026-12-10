@@ -1458,7 +1458,9 @@
         "Юзер-кейсы"
       ],
       "operations": [
-        "list_tags"
+        "list_tags",
+        "create_tag",
+        "create_specification_tag"
       ],
       "smoke": false,
       "content": {

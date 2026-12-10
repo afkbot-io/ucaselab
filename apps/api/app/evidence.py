@@ -9,7 +9,7 @@ from pydantic import Field
 from sqlalchemy import func, select, tuple_
 
 from . import models as m
-from .catalog import LabelScope, Limit, Offset, Search
+from .catalog import LabelScope, Limit, Offset, Search, remember_labels
 from .config import settings
 from .operations import fields, operation
 from .reports import get_report
@@ -109,6 +109,18 @@ def list_tags(
         "total": len(values),
         "next_offset": offset + limit if offset + limit < len(values) else None,
     }
+
+
+@operation("use_cases:write", "tester", write=True)
+def create_tag(ctx, name: Annotated[str, Field(min_length=1, max_length=160)]):
+    """Добавить тег в словарь кейсов проекта. Повтор возвращает существующее написание."""
+    return {"name": remember_labels(ctx, [name], "use_cases")[0]}
+
+
+@operation("specifications:write", "tester", write=True)
+def create_specification_tag(ctx, name: Annotated[str, Field(min_length=1, max_length=160)]):
+    """Добавить тег в словарь спецификаций проекта. Повтор возвращает существующее написание."""
+    return {"name": remember_labels(ctx, [name], "specifications")[0]}
 
 
 @operation()

@@ -8,8 +8,8 @@
 
 | Skill | Назначение | Архив |
 | --- | --- | --- |
-| `ucaselab-platform` | Контекст, проекты, окружения, участники и выбор процесса | [Скачать ZIP](../dist/skills/ucaselab-platform-1.9.2.zip) |
-| `ucaselab-read-use-cases` | Чтение фичи, вариантов, публикаций и diff | [Скачать ZIP](../dist/skills/ucaselab-read-use-cases-1.9.2.zip) |
+| `ucaselab-platform` | Контекст, проекты, окружения, участники и выбор процесса | [Скачать ZIP](../dist/skills/ucaselab-platform-1.9.3.zip) |
+| `ucaselab-read-use-cases` | Чтение фичи, вариантов, публикаций и diff | [Скачать ZIP](../dist/skills/ucaselab-read-use-cases-1.9.3.zip) |
 | `ucaselab-author-use-cases` | Создание и заполнение черновика, порученная публикация | [Скачать ZIP](../dist/skills/ucaselab-author-use-cases-1.9.2.zip) |
 | `ucaselab-test-use-cases` | Прохождение приложения, наблюдения и результаты вариантов | [Скачать ZIP](../dist/skills/ucaselab-test-use-cases-1.9.2.zip) |
 | `ucaselab-propose-changes` | Новые сценарии, идеи и обязательная запись после frontend/backend-изменений | [Скачать ZIP](../dist/skills/ucaselab-propose-changes-1.9.2.zip) |

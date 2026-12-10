@@ -98,10 +98,10 @@ test("MCP token scopes are explicit, the one-time token is accessible, and revoc
   const tokenName = "UI чтение " + randomUUID().slice(0, 8);
   await page.goto(`/p/${pid}/profile?tab=mcp`);
   await page
-    .getByRole("button", { name: "Создать токен", exact: true })
+    .getByRole("button", { name: "Выпустить токен", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: "Новый MCP-токен",
+    name: "Новый токен",
     exact: true,
   });
   await dialog.getByLabel("Название", { exact: true }).fill(tokenName);
@@ -118,7 +118,7 @@ test("MCP token scopes are explicit, the one-time token is accessible, and revoc
     ).violations,
   ).toEqual([]);
   await dialog
-    .getByRole("button", { name: "Создать токен", exact: true })
+    .getByRole("button", { name: "Выпустить токен", exact: true })
     .click();
   const reveal = page.getByRole("dialog", {
     name: "Сохраните токен сейчас",
