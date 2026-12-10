@@ -7,6 +7,7 @@ from . import models as m
 from .cases import case_revision
 from .catalog import Limit, Offset, Search, Sort, order_query, page, text_filter
 from .core import Text, Title
+from .group_access import effective_access
 from .operations import fields, notify, operation
 from .schemas import CaseSource, Outcome, PlanContent
 from .security import canonical, content_hash, fail
@@ -16,11 +17,7 @@ TERMINAL = {"passed", "failed", "scenario_issue", "blocked", "skipped", "cancell
 
 def validate_assignee(ctx, user_id):
     if user_id:
-        member = ctx.db.scalar(
-            select(m.Membership).where(
-                m.Membership.project_id == ctx.project_id, m.Membership.user_id == user_id
-            )
-        )
+        member = effective_access(ctx.db, ctx.project_id, user_id)
         if not member or member.role == "developer":
             fail(
                 "INVALID_ASSIGNEE",
