@@ -77,7 +77,7 @@ test("all discussion targets support safe formatting and activity preserves pers
       .getByRole("button", { name: "Отправить ответ", exact: true })
       .click();
     await expect(
-      panel.getByText("Ответ по доработке", { exact: true }),
+      panel.locator(".comment-body").getByText("Ответ по доработке", { exact: true }),
     ).toBeVisible();
     await expectNoOverflow(page);
     await page.keyboard.press("Escape");
