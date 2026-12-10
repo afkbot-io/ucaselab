@@ -71,10 +71,12 @@ def group_for_project(
 ) -> ParticipantGroup:
     membership(db, principal, project_id, "owner")
     group = db.get(ParticipantGroup, str(group_id), with_for_update=True, populate_existing=True)
-    if not group or not (
-        can_edit(group, principal) or (not edit and db.get(ProjectGroup, (project_id, group.id)))
-    ):
+    if group is None:
         raise HTTPException(404, "Группа недоступна")
+    if not can_edit(group, principal):
+        grant = None if edit else db.get(ProjectGroup, (project_id, group.id))
+        if grant is None:
+            raise HTTPException(404, "Группа недоступна")
     if all_projects:
         projects = select(ProjectGroup.project_id).where(ProjectGroup.group_id == group.id)
         db.scalars(
