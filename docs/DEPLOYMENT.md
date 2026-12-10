@@ -1,5 +1,7 @@
 # Развёртывание UCaseLab
 
+В веб-контейнере `PUBLIC_URL` также используется для абсолютных адресов карточки Open Graph. Укажите публичный origin приложения, например `https://testcases.example.com`. Карточка одинакова для всех страниц и не включает данные проектов.
+
 ## Сервер
 
 Подойдёт Linux с Docker Engine и Docker Compose v2. Практический старт: 2 CPU, 4 ГБ RAM и диск под PostgreSQL и вложения; объём зависит от видео и скриншотов. Установите проект в отдельный каталог. Все команды ниже выполняются из его корня.
@@ -187,7 +189,7 @@ required = false
 Создайте у Keycloak отдельный закрытый OIDC-клиент для UCaseLab. Включите
 Authorization Code и PKCE S256, разрешите точный callback
 `<PUBLIC_URL>/api/auth/keycloak/callback`. Для сервиса Летсто issuer —
-`https://id.letsto.team/auth/realms/letsto`.
+`https://id.example.com/realms/team`.
 
 Заполните `KEYCLOAK_ISSUER`, `KEYCLOAK_CLIENT_ID` и `KEYCLOAK_CLIENT_SECRET`
 в приватном окружении API. Примените миграции и перезапустите API.

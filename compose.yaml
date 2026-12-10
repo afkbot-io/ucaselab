@@ -64,6 +64,7 @@ services:
       - '${HTTP_PORT:-127.0.0.1:8080}:80'
     environment:
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1}
+      PUBLIC_URL: ${PUBLIC_URL:-}
     depends_on:
       api:
         condition: service_healthy
