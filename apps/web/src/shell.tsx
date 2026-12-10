@@ -1,6 +1,6 @@
 import { ActivityPanel } from "./activity-panel";
 import { useProjectAttention, type Attention } from "./attention";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -50,23 +50,20 @@ import {
   useLoad,
   useDebounced,
 } from "./ui";
-import { RunPage } from "./run-workspace";
-import { CasesPage, CasePage } from "./case-pages";
-import {
-  PlansPage,
-  PlanPage,
-  RunsPage,
-  ReportsPage,
-  ReportPage,
-} from "./run-pages";
-import {
-  ProposalsPage,
-  ProposalPage,
-  ResourcesPage,
-  SettingsPage,
-  NotificationsPage,
-  ProfilePage,
-} from "./project-pages";
+const RunPage = lazy(() => import("./run-workspace").then((pages) => ({ default: pages.RunPage })));
+const CasesPage = lazy(() => import("./case-pages").then((pages) => ({ default: pages.CasesPage })));
+const CasePage = lazy(() => import("./case-pages").then((pages) => ({ default: pages.CasePage })));
+const PlansPage = lazy(() => import("./run-pages").then((pages) => ({ default: pages.PlansPage })));
+const PlanPage = lazy(() => import("./run-pages").then((pages) => ({ default: pages.PlanPage })));
+const RunsPage = lazy(() => import("./run-pages").then((pages) => ({ default: pages.RunsPage })));
+const ReportsPage = lazy(() => import("./run-pages").then((pages) => ({ default: pages.ReportsPage })));
+const ReportPage = lazy(() => import("./run-pages").then((pages) => ({ default: pages.ReportPage })));
+const ProposalsPage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.ProposalsPage })));
+const ProposalPage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.ProposalPage })));
+const ResourcesPage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.ResourcesPage })));
+const SettingsPage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.SettingsPage })));
+const NotificationsPage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.NotificationsPage })));
+const ProfilePage = lazy(() => import("./project-pages").then((pages) => ({ default: pages.ProfilePage })));
 
 for (const key of Object.keys(sessionStorage)) {
   if (key.startsWith("testcase:")) {
@@ -77,21 +74,30 @@ for (const key of Object.keys(sessionStorage)) {
   }
 }
 
+type SessionResponse = {
+  user: User;
+  available_scopes: string[];
+};
+
 export function App() {
-  const [user, setUser] = useState<User | null>(null),
-    [loading, setLoading] = useState(true),
-    [version, setVersion] = useState(0);
+  const [currentSession, setCurrentSession] = useState<SessionResponse | null>(null),
+    [loading, setLoading] = useState(true);
+  const user = currentSession?.user;
+  const initialSession = useRef<AbortController | null>(null);
   const location = useLocation();
   const { setTheme } = useTheme();
   useEffect(() => {
     if (user) setTheme(user.preferences?.theme || "system");
   }, [user?.id, user?.preferences?.theme, setTheme]);
   useEffect(() => {
-    request<{ user: User }>("/auth/me")
-      .then((r) => setUser(r.user))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
-  }, [version]);
+    const controller = new AbortController();
+    initialSession.current = controller;
+    request<SessionResponse>("/auth/me", { signal: controller.signal })
+      .then((r) => { if (!controller.signal.aborted) setCurrentSession(r); })
+      .catch(() => { if (!controller.signal.aborted) setCurrentSession(null); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
   const projects = useLoad(
     () =>
       user
@@ -104,15 +110,15 @@ export function App() {
       <AuthPage
         key={location.pathname + location.search}
         onLogin={async () => {
-          const r = await request<{ user: User }>("/auth/me");
-          setUser(r.user);
+          initialSession.current?.abort();
+          const r = await request<SessionResponse>("/auth/me");
+          setCurrentSession(r);
           setLoading(false);
-          setVersion((n) => n + 1);
         }}
       />
     );
   if (loading) return <Loading />;
-  if (!user) {
+  if (!currentSession || !user) {
     if (location.pathname.startsWith("/invite"))
       sessionStorage.setItem(
         "after_login",
@@ -122,35 +128,39 @@ export function App() {
   }
   const session = {
     user,
+    availableScopes: currentSession.available_scopes,
     projects: projects.data?.items || [],
     reloadProjects: projects.reload,
     reloadUser: async () =>
-      setUser((await request<{ user: User }>("/auth/me")).user),
+      setCurrentSession(await request<SessionResponse>("/auth/me")),
     logout: async () => {
       await auth("logout", {});
       Object.keys(sessionStorage)
         .filter((key) => key.startsWith("ucaselab:"))
         .forEach((key) => sessionStorage.removeItem(key));
-      setUser(null);
+      setCurrentSession(null);
     },
   };
   return (
     <Session.Provider value={session}>
-      <Routes>
-        <Route path="/" element={<ProjectsPage loading={projects.loading} />} />
-        <Route
-          path="/profile"
-          element={<ProfileRoute loading={projects.loading} />}
-        />
-        <Route path="/invite" element={<Invitation />} />
-        <Route path="/p/:projectId/*" element={<Workspace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/" element={<ProjectsPage loading={projects.loading} />} />
+          <Route
+            path="/profile"
+            element={<ProfileRoute loading={projects.loading} />}
+          />
+          <Route path="/agent-access" element={<ProfileRoute loading={projects.loading} agentAccess />} />
+          <Route path="/invite" element={<Invitation />} />
+          <Route path="/p/:projectId/*" element={<Workspace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </Session.Provider>
   );
 }
 
-function ProfileRoute({ loading }: { loading: boolean }) {
+function ProfileRoute({ loading, agentAccess = false }: { loading: boolean; agentAccess?: boolean }) {
   const session = useSession();
   const location = useLocation();
   if (loading) return <Loading />;
@@ -158,12 +168,12 @@ function ProfileRoute({ loading }: { loading: boolean }) {
     (p) =>
       p.id === sessionStorage.getItem("ucaselab:lastProject") && !p.archived,
   );
-  if (selected) return <Navigate to={`/p/${selected.id}/profile${location.search}${location.hash}`} replace />;
+  if (selected) return <Navigate to={`/p/${selected.id}/${agentAccess ? "agent-access" : "profile"}${location.search}${location.hash}`} replace />;
   return (
     <>
       <Topbar />
       <main className="profile-page" id="main-content" tabIndex={-1}>
-        <ProfilePage />
+        <ProfilePage agentAccess={agentAccess} />
       </main>
     </>
   );
@@ -246,6 +256,7 @@ function Topbar({
     [search, setSearch] = useState(false),
     [switcher, setSwitcher] = useState(false),
     [panel, setPanel] = useState<"activity" | "notifications" | null>(null);
+  const activityTrigger = useRef<HTMLButtonElement>(null);
   const selectedProject =
     project ||
     session.projects.find(
@@ -315,6 +326,7 @@ function Topbar({
               <button
                 className="icon-button"
                 title="История изменений"
+                ref={activityTrigger}
                 aria-label={
                   attention?.unread_activity
                     ? `История изменений: ${attention.unread_activity} непрочитанных`
@@ -384,6 +396,7 @@ function Topbar({
       {panel && project && (
         <Dialog
           title={panel === "activity" ? "История изменений" : "Уведомления"}
+          focusReturnRef={panel === "activity" ? activityTrigger : undefined}
           className="discussion-drawer activity-drawer"
           onClose={() => setPanel(null)}
           focusField={false}
@@ -785,8 +798,7 @@ function Workspace() {
     ["accounts", "Тестовые аккаунты", Users],
     ["reports", "Отчёты", FileBarChart2],
   ] as const;
-  const mcpActive = location.pathname === `/p/${project.id}/profile` &&
-    ["mcp", "skills"].includes(new URLSearchParams(location.search).get("tab") || "profile");
+  const mcpActive = location.pathname.endsWith("/agent-access");
   const navigation = (
     <nav className="sidebar" aria-label="Основная навигация">
       <span className="nav-caption">ПРОЕКТ</span>
@@ -835,11 +847,11 @@ function Workspace() {
         <Link
           className={"nav-link " + (mcpActive ? "active" : "")}
           aria-current={mcpActive ? "page" : undefined}
-          to={`/p/${project.id}/profile?tab=mcp`}
+          to={`/p/${project.id}/agent-access`}
           onClick={() => setMenu(false)}
         >
           <Layers2 size={17} />
-          MCP и навыки
+          Доступ агенту
         </Link>
         <div className="sidebar-note">
           {roles[project.role]}
@@ -877,30 +889,33 @@ function Workspace() {
           </Dialog>
         )}
         <main className="workspace" id="main-content" tabIndex={-1}>
-          <Routes>
-            <Route path="cases" element={<CasesPage />} />
-            <Route path="cases/:caseId" element={<CasePage />} />
-            <Route path="plans" element={<PlansPage />} />
-            <Route path="plans/:planId" element={<PlanPage />} />
-            <Route path="runs" element={<RunsPage />} />
-            <Route path="runs/:runId" element={<RunPage />} />
-            <Route path="proposals" element={<ProposalsPage />} />
-            <Route path="proposals/:proposalId" element={<ProposalPage />} />
-            <Route
-              path="specifications"
-              element={<ResourcesPage kind="specifications" />}
-            />
-            <Route
-              path="accounts"
-              element={<ResourcesPage kind="accounts" />}
-            />
-            <Route path="reports" element={<ReportsPage />} />
-            <Route path="reports/:reportId" element={<ReportPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="*" element={<Navigate to="cases" replace />} />
-          </Routes>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="cases" element={<CasesPage />} />
+              <Route path="cases/:caseId" element={<CasePage />} />
+              <Route path="plans" element={<PlansPage />} />
+              <Route path="plans/:planId" element={<PlanPage />} />
+              <Route path="runs" element={<RunsPage />} />
+              <Route path="runs/:runId" element={<RunPage />} />
+              <Route path="proposals" element={<ProposalsPage />} />
+              <Route path="proposals/:proposalId" element={<ProposalPage />} />
+              <Route
+                path="specifications"
+                element={<ResourcesPage kind="specifications" />}
+              />
+              <Route
+                path="accounts"
+                element={<ResourcesPage kind="accounts" />}
+              />
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="reports/:reportId" element={<ReportPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="agent-access" element={<ProfilePage agentAccess />} />
+              <Route path="*" element={<Navigate to="cases" replace />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
     </ProjectContext.Provider>

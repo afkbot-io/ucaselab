@@ -410,7 +410,7 @@ function ScopedCommentsPanel({
               />
             </div>
             <div className="inline spaced">
-              <Button type="submit">
+              <Button type="submit" disabled={threads.loading && !threads.data}>
                 <Send size={14} />
                 Отправить
               </Button>

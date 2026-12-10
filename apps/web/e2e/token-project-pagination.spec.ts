@@ -20,9 +20,9 @@ test("token catalogue includes later pages and preserves the same bearer through
     return response.json() as Promise<T>;
   };
   const initial = await call<{ total: number }>("list_projects");
-  const anchor = await call<Project>("create_project", { name: "Б исходный проект " + suffix, key: "B" + suffix.toUpperCase() });
+  const anchor = await call<Project>("create_project", { name: "Z исходный проект " + suffix, key: "B" + suffix.toUpperCase() });
   for (let index = 0; index < 500; index++) {
-    await call("create_project", { name: `А каталог ${suffix} ${String(index).padStart(4, "0")}`, key: "P" + index });
+    await call("create_project", { name: `A каталог ${suffix} ${String(index).padStart(4, "0")}`, key: "P" + index });
   }
   const first = await call<{ items: Project[]; total: number; next_offset: number }>("list_projects");
   expect(first.total).toBe(initial.total + 501);
@@ -44,7 +44,7 @@ test("token catalogue includes later pages and preserves the same bearer through
   await expect(row).toContainText(anchor.name);
   await expect(row).not.toContainText("Недоступный проект");
   const before = (await (await page.request.get("/api/tokens")).json()).items.find((item: { name: string }) => item.name === name);
-  const future = await call<Project>("create_project", { name: "Я новый доступный проект " + suffix, key: "F" + suffix.toUpperCase() });
+  const future = await call<Project>("create_project", { name: "ZZ новый доступный проект " + suffix, key: "F" + suffix.toUpperCase() });
   const context = (projectId: string) => page.request.post("/api/actions/get_project_context", {
     headers: { Authorization: "Bearer " + raw }, data: { project_id: projectId, arguments: {} },
   });

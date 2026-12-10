@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { Project, User } from "./types";
 type SessionContext = {
   user: User;
+  availableScopes: readonly string[];
   projects: Project[];
   reloadProjects: () => void;
   reloadUser: () => Promise<void>;

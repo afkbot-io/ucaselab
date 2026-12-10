@@ -1,0 +1,36 @@
+"""Привязки существующих пользователей к Keycloak и одноразовые попытки входа."""
+
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0007_keycloak"
+down_revision = "0006_token_project_access"
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    op.create_table(
+        "keycloak_bindings",
+        sa.Column("issuer", sa.String(512), primary_key=True),
+        sa.Column("subject", sa.String(255), primary_key=True),
+        sa.Column("user_id", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.UniqueConstraint("issuer", "user_id"),
+    )
+    op.create_table(
+        "keycloak_flows",
+        sa.Column("id", sa.String(64), primary_key=True),
+        sa.Column("browser", sa.String(64), nullable=False),
+        sa.Column("policy", sa.String(64), nullable=False),
+        sa.Column("phase", sa.String(8), nullable=False),
+        sa.Column("nonce", sa.String(43), nullable=False),
+        sa.Column("verifier", sa.String(43), nullable=False),
+        sa.Column("subject", sa.String(255), nullable=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+    )
+    op.create_index("ix_keycloak_flows_expires_at", "keycloak_flows", ["expires_at"])
+
+
+def downgrade():
+    op.drop_table("keycloak_flows")
+    op.drop_table("keycloak_bindings")

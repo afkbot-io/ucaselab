@@ -2,9 +2,10 @@ import { editorDraftKey, isProposalDraft, useEditorDraft, proposalItemIds, remem
 import { ProposalDraftPreview, UnassignedProposalDrafts } from "./draft-preview";
 import { DiscussionButton } from "./discussions";
 import { useTheme } from "./theme";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
+  Navigate,
   useNavigate,
   useParams,
   useSearchParams,
@@ -3049,18 +3050,22 @@ async function loadTokenProjectCatalogue() {
     );
     for (const project of page.items) items.set(project.id, project);
     if (page.next_offset === null) return { items: [...items.values()] };
+    if (!Number.isSafeInteger(page.next_offset) || page.next_offset <= offset) {
+      throw new Error("Не удалось продолжить загрузку списка проектов.");
+    }
     offset = page.next_offset;
   }
 }
 
-export function ProfilePage() {
+export function ProfilePage({ agentAccess = false }: { agentAccess?: boolean } = {}) {
   const session = useSession();
   const { theme, setTheme } = useTheme();
   const toast = useToast();
   const project = useProject()?.project;
   const [profileParams, setProfileParams] = useSearchParams();
   const requestedTab = profileParams.get("tab") || "profile";
-  const tab = ["profile", "mcp", "skills"].includes(requestedTab) ? requestedTab : "profile";
+  const tab = agentAccess ? requestedTab === "skills" ? "skills" : "mcp" : "profile";
+  const agentPath = project ? '/p/' + project.id + '/agent-access' : '/agent-access';
   const setTab = (value: string) =>
     setProfileParams((previous) => {
       if (value === "profile") previous.delete("tab");
@@ -3073,11 +3078,22 @@ export function ProfilePage() {
     [raw, setRaw] = useState(""),
     [show, setShow] = useState(false);
   const tokens = useLoad(
-    () => request<{ items: TokenInfo[] }>("/tokens"),
-    [session.user.id],
+    () => agentAccess ? request<{ items: TokenInfo[] }>("/tokens") : Promise.resolve({ items: [] }),
+    [session.user.id, agentAccess],
   );
-  const tokenProjects = useLoad(loadTokenProjectCatalogue, [session.user.id, tab]);
+  const tokenProjects = useLoad(
+    () => agentAccess && tab === "mcp" ? loadTokenProjectCatalogue() : Promise.resolve({ items: [] }),
+    [session.user.id, agentAccess, tab],
+  );
+  const catalogueItems = tokenProjects.data?.items || session.projects;
+  const projectNames = useMemo(
+    () => new Map(catalogueItems.map((item) => [item.id, item.name])),
+    [catalogueItems],
+  );
   const navigate = useNavigate();
+  if (!agentAccess && ["mcp", "skills"].includes(requestedTab)) {
+    return <Navigate to={requestedTab === "skills" ? agentPath + "?tab=skills" : agentPath} replace />;
+  }
   return (
     <div className="page">
       <Link className="back" to={project ? `/p/${project.id}/cases` : "/"}>
@@ -3086,7 +3102,7 @@ export function ProfilePage() {
       </Link>
       <PageHead
         eyebrow={session.user.email}
-        title="Профиль и подключения"
+        title={agentAccess ? "Доступ агенту" : "Профиль"}
         actions={
           <AsyncButton
             variant="secondary"
@@ -3100,15 +3116,14 @@ export function ProfilePage() {
           </AsyncButton>
         }
       />
-      <Tabs
+      {agentAccess ? <Tabs
         value={tab}
         onChange={setTab}
         items={[
-          { key: "mcp", label: "MCP-доступ" },
+          { key: "mcp", label: "MCP и токены" },
           { key: "skills", label: "Навыки для агента" },
-          { key: "profile", label: "Профиль" },
         ]}
-      />
+      /> : <Link to={agentPath} className="text-link">Доступ агенту</Link>}
       {tab === "profile" ? (
         <div className="settings-content profile-settings">
           <section
@@ -3199,12 +3214,13 @@ export function ProfilePage() {
               <Code2 size={25} />
             </div>
             <div className="grow">
-              <h2>Подключите своего ИИ-агента</h2>
+              <h2>Подключение MCP</h2>
               <p>
                 Добавьте адрес MCP-сервера и персональный токен. Доступ
                 ограничивается ролью, разрешениями и выбранными проектами.
               </p>
               <code>{location.origin}/mcp/</code>
+              <a className="text-link" href="/ai.md">Инструкция для агента</a>
             </div>
             <AsyncButton
               variant="secondary"
@@ -3257,7 +3273,19 @@ export function ProfilePage() {
               />
             </div>
           ) : (
-            <div className="panel table-scroll" role="region" aria-label="Персональные токены" tabIndex={0}>
+            <div
+              className="panel table-scroll"
+              role="region"
+              aria-label="Персональные токены"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                if (event.currentTarget.scrollWidth <= event.currentTarget.clientWidth) return;
+                event.preventDefault();
+                event.currentTarget.scrollLeft += event.key === "ArrowRight" ? 64 : -64;
+              }}
+            >
               <table className="data-table token-table">
                 <thead>
                   <tr>
@@ -3282,8 +3310,7 @@ export function ProfilePage() {
                           {t.project_access === "all" ? "Все проекты" : t.project_ids
                             .map(
                               (id) =>
-                                (tokenProjects.data?.items || session.projects).find((p) => p.id === id)
-                                  ?.name || (tokenProjects.loading || tokenProjects.error
+                                projectNames.get(id) || (tokenProjects.loading || tokenProjects.error
                                     ? "Выбранный проект — каталог временно недоступен"
                                     : "Недоступный проект"),
                             )
@@ -3416,6 +3443,8 @@ function TokenForm({
     return result;
   }, []);
   const projects = catalogue.data?.items || knownProjects;
+  const activeProjects = projects.filter((project) => !project.archived);
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
   const cataloguePending = catalogue.loading || !!catalogue.error;
   const [mode, setMode] = useState<"selected" | "all">(token?.project_access || "selected");
   const [version, setVersion] = useState(token?.access_version || 1);
@@ -3426,17 +3455,12 @@ function TokenForm({
     [projectIds, setProjects] = useState<string[]>(
       token ? token.project_ids : selectedProject
         ? [selectedProject.id]
-        : projects
-            .filter((p) => !p.archived)
-            .slice(0, 1)
-            .map((p) => p.id),
+        : activeProjects.slice(0, 1).map((project) => project.id),
     ),
     [scopes, setScopes] = useState<string[]>(["projects:read"]);
-  const data = useLoad(
-    () => request<{ available_scopes: string[] }>("/auth/me"),
-    [],
-  );
-  const presets: Record<string, string[]> = {
+  const selectedIds = new Set(projectIds);
+  const { availableScopes } = useSession();
+  const presets: Record<string, readonly string[]> = {
     read: ["projects:read"],
     author: [
       "projects:read",
@@ -3457,7 +3481,7 @@ function TokenForm({
     ],
     review: ["projects:read", "proposals:write", "proposals:review"],
     developer: ["projects:read", "proposals:write", "comments:write"],
-    full: data.data?.available_scopes || [],
+    full: availableScopes,
   };
   return (
     <Dialog title={token ? "Изменить доступ" : "Новый MCP-токен"} onClose={close} wide>
@@ -3500,16 +3524,10 @@ function TokenForm({
               placeholder="Личный агент · разработка"
             />
           </Field>
-          <Field label="Срок действия">
-            <select
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-            >
-              <option value={7}>7 дней</option>
-              <option value={30}>30 дней</option>
-              <option value={90}>90 дней</option>
-              <option value={365}>365 дней</option>
-            </select>
+          <Field label="Срок действия в днях" hint="От 1 до 365 дней">
+            <input type="number" inputMode="numeric" name="expires_days" required
+              min={1} max={365} step={1} value={days || ""}
+              onChange={(e) => setDays(Number(e.target.value))} />
           </Field>
         </div>}
         <div className={token ? "token-editor-grid token-editor-access-only" : "token-editor-grid"}>
@@ -3519,16 +3537,14 @@ function TokenForm({
               <label className="check-label" key={value}><input type="radio" name="project-access" value={value}
                 checked={mode === value} onChange={() => setMode(value)} />{label}</label>
             ))}
-            <p className="settings-hint">Все проекты включают доступные вам будущие проекты. Членство, роли и разрешения токена проверяются при каждом вызове.</p>
+            {mode === "all" && <p className="settings-hint">Доступ меняется вместе с вашим членством и ролью в проектах.</p>}
             {catalogue.loading ? <Loading /> : catalogue.error ? <ErrorState error={catalogue.error} retry={catalogue.reload} /> : null}
             {mode === "selected" && <>
             <h3>Доступные проекты</h3>
             <p className="settings-hint">{token && !projectIds.length ? "Проекты не выбраны: токен не получит доступ ни к одному проекту." : "Выберите один или несколько проектов."}</p>
-            {!catalogue.loading && !catalogue.error && !projects.some(p => !p.archived) && <p className="settings-hint">Нет доступных активных проектов. Режим «Все проекты» включит проекты, к которым вы получите доступ позднее.</p>}
+            {!catalogue.loading && !catalogue.error && activeProjects.length === 0 && <p className="settings-hint">Нет доступных активных проектов. Режим «Все проекты» включит проекты, к которым вы получите доступ позднее.</p>}
             <div className="token-project-list" role="region" aria-label="Список проектов" aria-busy={catalogue.loading} tabIndex={0}>
-            {projects
-              .filter((p) => !p.archived)
-              .map((p) => (
+            {activeProjects.map((p) => (
                 <label className="plan-check" key={p.id}>
                   <input
                     type="checkbox"
@@ -3539,7 +3555,7 @@ function TokenForm({
                     onClick={(event) => {
                       event.currentTarget.focus({ preventScroll: true });
                     }}
-                    checked={projectIds.includes(p.id)}
+                    checked={selectedIds.has(p.id)}
                     onChange={(event) => {
                       const checked = event.currentTarget.checked;
                       setProjects((ids) => checked
@@ -3553,7 +3569,7 @@ function TokenForm({
                   </span>
                 </label>
               ))}
-            {projectIds.filter(id => !projects.some(p => p.id === id && !p.archived)).map(id => (
+            {projectIds.filter((id) => !projectsById.has(id) || projectsById.get(id)?.archived).map(id => (
               <label className="plan-check" key={id}><input type="checkbox" checked disabled={catalogue.loading}
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -3562,7 +3578,7 @@ function TokenForm({
                   event.currentTarget.focus({ preventScroll: true });
                 }}
                 onChange={() => setProjects(ids => ids.filter(value => value !== id))} />
-                <span>{projects.find(p => p.id === id)?.name || (cataloguePending ? "Выбранный проект" : "Недоступный проект")}
+                <span>{projectsById.get(id)?.name || (cataloguePending ? "Выбранный проект" : "Недоступный проект")}
                   <small>{cataloguePending ? "Каталог временно недоступен" : "Проект недоступен; можно убрать из доступа"}</small>
                 </span></label>
             ))}
@@ -3584,14 +3600,14 @@ function TokenForm({
                   key={key}
                   type="button"
                   className="tag"
-                  onClick={() => setScopes(presets[key])}
+                  onClick={() => setScopes([...presets[key]])}
                 >
                   {label}
                 </button>
               ))}
             </div>
             <div className="scope-list">
-              {data.data?.available_scopes.map((s) => (
+              {availableScopes.map((s) => (
                 <label className="check-label" key={s}>
                   <input
                     type="checkbox"
@@ -3713,7 +3729,7 @@ function SkillsPanel({ onOpenAccess }: { onOpenAccess: () => void }) {
               Открыть инструкцию
             </a>
             <button type="button" onClick={onOpenAccess}>
-              Настроить MCP-доступ
+              Настроить доступ агенту
             </button>
           </div>
         </div>

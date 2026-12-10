@@ -389,42 +389,43 @@ def attempts(ctx, item_id):
     ).all()
 
 
-def run_summary(ctx, run):
-    counts = {
-        status: 0
-        for status in [
-            "queued",
-            "running",
-            "passed",
-            "failed",
-            "scenario_issue",
-            "blocked",
-            "skipped",
-            "cancelled",
-        ]
-    }
+def run_summaries(ctx, run_ids: list[str]):
+    statuses = ("queued", "running", "passed", "failed", "scenario_issue", "blocked", "skipped", "cancelled")
+    if not run_ids:
+        return {}
+    counts = {run_id: dict.fromkeys(statuses, 0) for run_id in run_ids}
     latest = (
-        select(m.Execution.run_item_id, func.max(m.Execution.attempt).label("attempt"))
+        select(m.RunItem.run_id, m.Execution.run_item_id, func.max(m.Execution.attempt).label("attempt"))
         .join(m.RunItem)
-        .where(m.RunItem.run_id == run.id)
-        .group_by(m.Execution.run_item_id)
+        .where(m.RunItem.run_id.in_(run_ids))
+        .group_by(m.RunItem.run_id, m.Execution.run_item_id)
         .subquery()
     )
-    statuses = ctx.db.scalars(
-        select(m.Execution.status).join(
+    grouped = (
+        select(latest.c.run_id, m.Execution.status, func.count())
+        .join(
             latest,
             and_(m.Execution.run_item_id == latest.c.run_item_id, m.Execution.attempt == latest.c.attempt),
         )
-    ).all()
-    for status in statuses:
-        counts[status] += 1
-    conclusive = counts["passed"] + counts["failed"]
-    return {
-        "selected": len(statuses),
-        "counts": counts,
-        "coverage": conclusive / len(statuses) if statuses else None,
-        "pass_rate": counts["passed"] / conclusive if conclusive else None,
-    }
+        .group_by(latest.c.run_id, m.Execution.status)
+    )
+    for run_id, status, count in ctx.db.execute(grouped):
+        counts[run_id][status] = count
+    summaries = {}
+    for run_id, outcomes in counts.items():
+        selected = sum(outcomes.values())
+        conclusive = outcomes["passed"] + outcomes["failed"]
+        summaries[run_id] = {
+            "selected": selected,
+            "counts": outcomes,
+            "coverage": conclusive / selected if selected else None,
+            "pass_rate": outcomes["passed"] / conclusive if conclusive else None,
+        }
+    return summaries
+
+
+def run_summary(ctx, run):
+    return run_summaries(ctx, [run.id])[run.id]
 
 
 @operation()
@@ -455,7 +456,7 @@ def list_runs(
     if author_id:
         query = query.where(m.Run.author_id == author_id)
     query = text_filter(query, search, m.Run.title, m.Run.build)
-    return page(
+    result = page(
         ctx,
         order_query(query, m.Run, sort),
         lambda r: {
@@ -473,11 +474,15 @@ def list_runs(
                 "readiness",
                 "finished_at",
             ),
-            "summary": run_summary(ctx, r),
         },
         limit,
         offset,
     )
+
+    summaries = run_summaries(ctx, [item["id"] for item in result["items"]])
+    for item in result["items"]:
+        item["summary"] = summaries[item["id"]]
+    return result
 
 
 @operation()
@@ -812,58 +817,69 @@ def get_run_report(ctx, run_id: str):
 def list_use_case_executions(ctx, use_case_id: str):
     """Прочитать историю фактических выполнений кейса с версиями, вариантами, исполнителями и наблюдениями."""
     case = ctx.get(m.UseCase, use_case_id)
-    result = []
-    query = select(m.RunItem).join(m.Run).where(m.RunItem.use_case_id == case.id)
+    history = (
+        select(m.RunItem, m.Run, m.Execution, m.User.name)
+        .join(m.Run, m.Run.id == m.RunItem.run_id)
+        .join(m.Execution, m.Execution.run_item_id == m.RunItem.id)
+        .outerjoin(m.User, m.User.id == m.Execution.actor_id)
+        .where(m.RunItem.use_case_id == case.id, m.Run.project_id == ctx.project_id)
+    )
     if not ctx.qa:
-        query = query.where(m.Run.case_source == "published")
-    for item in ctx.db.scalars(query.order_by(m.RunItem.created_at.desc())):
-        run = ctx.get(m.Run, item.run_id)
-        for execution in attempts(ctx, item.id)[::-1]:
-            actor = ctx.db.get(m.User, execution.actor_id) if execution.actor_id else None
-            result.append(
-                {
-                    **fields(
-                        execution,
-                        "attempt",
-                        "status",
-                        "source",
-                        "actor_id",
-                        "actual_result",
-                        "started_at",
-                        "finished_at",
-                        "external_issue_url",
-                    ),
-                    "actor_name": actor.name if actor else None,
-                    "run_id": run.id,
-                    "run_title": run.title,
-                    "build": run.build,
-                    "environment": run.environment,
-                    "publication_id": item.publication_id,
-                    "publication_number": item.snapshot["publication_number"],
-                    "is_current_publication": bool(
-                        item.publication_id and item.publication_id == case.current_publication_id
-                    ),
-                    "case_source": run.case_source,
-                    "revision_id": item.revision_id,
-                    "revision_number": item.snapshot.get("revision_number"),
-                    "is_current_revision": item.revision_id == case.working_revision_id,
-                    "variant": item.snapshot.get("variant"),
-                    "annotations": [
-                        fields(a, "author_id", "body")
-                        for a in ctx.db.scalars(
-                            select(m.ExecutionAnnotation).where(
-                                m.ExecutionAnnotation.execution_id == execution.id
-                            )
-                        )
-                    ],
-                    "attachments": [
-                        fields(a, "filename", "content_type", "size")
-                        for a in ctx.db.scalars(
-                            select(m.Attachment).where(m.Attachment.execution_id == execution.id)
-                        )
-                    ],
-                }
-            )
+        history = history.where(m.Run.case_source == "published")
+    records = ctx.db.execute(
+        history.order_by(m.RunItem.created_at.desc(), m.RunItem.id, m.Execution.attempt.desc())
+    ).all()
+    if not records:
+        return {"items": []}
+
+    execution_ids = history.with_only_columns(m.Execution.id).correlate(None)
+    annotations: dict[str, list[dict[str, Any]]] = {}
+    for note in ctx.db.scalars(
+        select(m.ExecutionAnnotation).where(m.ExecutionAnnotation.execution_id.in_(execution_ids))
+    ):
+        annotations.setdefault(note.execution_id, []).append(fields(note, "author_id", "body"))
+    attachments: dict[str, list[dict[str, Any]]] = {}
+    for attachment in ctx.db.scalars(
+        select(m.Attachment).where(m.Attachment.execution_id.in_(execution_ids))
+    ):
+        attachments.setdefault(attachment.execution_id, []).append(
+            fields(attachment, "filename", "content_type", "size")
+        )
+
+    result = []
+    for item, run, execution, actor_name in records:
+        result.append(
+            {
+                **fields(
+                    execution,
+                    "attempt",
+                    "status",
+                    "source",
+                    "actor_id",
+                    "actual_result",
+                    "started_at",
+                    "finished_at",
+                    "external_issue_url",
+                ),
+                "actor_name": actor_name,
+                "run_id": run.id,
+                "run_title": run.title,
+                "build": run.build,
+                "environment": run.environment,
+                "publication_id": item.publication_id,
+                "publication_number": item.snapshot["publication_number"],
+                "is_current_publication": bool(
+                    item.publication_id and item.publication_id == case.current_publication_id
+                ),
+                "case_source": run.case_source,
+                "revision_id": item.revision_id,
+                "revision_number": item.snapshot.get("revision_number"),
+                "is_current_revision": item.revision_id == case.working_revision_id,
+                "variant": item.snapshot.get("variant"),
+                "annotations": annotations.get(execution.id, []),
+                "attachments": attachments.get(execution.id, []),
+            }
+        )
     return {"items": result}
 
 

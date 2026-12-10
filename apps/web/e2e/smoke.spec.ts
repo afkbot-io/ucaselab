@@ -17,7 +17,7 @@ test("all project sections load, remain accessible and fit their viewport", asyn
     "Предложения",
     "Отчёты",
     "Настройки проекта",
-    "MCP и навыки",
+    "Доступ агенту",
   ]) {
     await navigateSection(page, section);
     await expect(page.getByRole("main")).toBeVisible();
