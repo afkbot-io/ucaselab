@@ -115,6 +115,7 @@ export type Member = {
   name: string;
   email: string;
   role: Role;
+  directRole?: Role | null;
   can_read_secrets: boolean;
   can_write_secrets: boolean;
 };

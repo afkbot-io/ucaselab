@@ -14,11 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from .config import settings
-from .models import ApiToken, Membership, Project, RateBucket, Session, User, now
+from .group_access import ROLE_RANK, ProjectAccess, effective_access
+from .models import ApiToken, Project, RateBucket, Session, User, now
 
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 DUMMY_HASH = password_hasher.hash(secrets.token_urlsafe(30))
-ROLE_RANK = {"developer": 0, "tester": 1, "manager": 2, "owner": 3}
 SCOPES = [
     "projects:read",
     "projects:create",
@@ -136,16 +136,12 @@ def check_origin(request: Request) -> None:
 
 def membership(
     db: DBSession, actor: Actor, project_id: str, minimum: str = "developer", allow_archived: bool = False
-) -> Membership:
+) -> ProjectAccess:
     """Recheck membership, token allowlist, role and archive status on every request."""
     actor.scope("projects:read")
     if actor.token and actor.token.project_access != "all" and project_id not in actor.token.project_ids:
         fail("NOT_FOUND", "Проект не найден", 404)
-    member = db.scalar(
-        select(Membership)
-        .where(Membership.project_id == project_id, Membership.user_id == actor.user.id)
-        .execution_options(populate_existing=True)
-    )
+    member = effective_access(db, project_id, actor.user.id)
     project = db.get(Project, project_id)
     if not member or not project:
         fail("NOT_FOUND", "Проект не найден", 404)

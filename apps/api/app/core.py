@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from . import models as m
 from .catalog import Limit, Offset, Search, Sort, order_query, page, remember_labels, text_filter
 from .config import settings
+from .group_access import ROLE_RANK, effective_memberships
 from .operations import fields, notify, operation, rows
 from .security import SCOPES, decrypt, digest, encrypt, fail
 from .version import VERSION
@@ -41,10 +42,11 @@ def list_projects(
     offset: Offset = 0,
 ):
     """Найти доступные проекты по названию, ключу и описанию; вернуть страницу с ролью и правами пользователя."""
+    access = effective_memberships.c
     query = (
-        select(m.Project, m.Membership)
-        .join(m.Membership, m.Membership.project_id == m.Project.id)
-        .where(m.Membership.user_id == ctx.user_id)
+        select(m.Project, access.role, access.can_read_secrets, access.can_write_secrets)
+        .join(effective_memberships, access.project_id == m.Project.id)
+        .where(access.user_id == ctx.user_id)
     )
     if ctx.actor.token and ctx.actor.token.project_access != "all":
         query = query.where(m.Project.id.in_(ctx.actor.token.project_ids))
@@ -60,11 +62,11 @@ def list_projects(
     items = [
         {
             **fields(project, "name", "key", "description", "owner_id", "version", "archived"),
-            "role": member.role,
-            "can_read_secrets": member.can_read_secrets,
-            "can_write_secrets": member.can_write_secrets,
+            "role": role,
+            "can_read_secrets": can_read,
+            "can_write_secrets": can_write,
         }
-        for project, member in ctx.db.execute(query.limit(limit).offset(offset))
+        for project, role, can_read, can_write in ctx.db.execute(query.limit(limit).offset(offset))
     ]
     return {"items": items, "total": total, "next_offset": offset + limit if offset + limit < total else None}
 
@@ -567,6 +569,8 @@ def update_test_account(
 def secret_permission(ctx, write=False):
     if not (ctx.member.can_write_secrets if write else ctx.member.can_read_secrets):
         fail("SECRET_ACCESS_DENIED", "Доступ к секретам выдаёт менеджер или руководитель", 403)
+    if write and ROLE_RANK.get(ctx.member.direct_role, -1) < ROLE_RANK["tester"]:
+        fail("FORBIDDEN", "Изменение секретов требует прямой роли тестировщика", 403)
 
 
 @operation("secrets:write", "tester", write=True)
@@ -599,17 +603,18 @@ def reveal_test_account_secret(
 @operation()
 def list_project_members(ctx):
     """Прочитать участников проекта с ролями и отдельными правами на секреты."""
-    result = []
-    for member in rows(ctx, m.Membership):
-        user = ctx.db.get(m.User, member.user_id)
-        result.append(
-            {
-                **fields(member, "user_id", "role", "can_read_secrets", "can_write_secrets"),
-                "name": user.name,
-                "email": user.email,
-            }
-        )
-    return {"items": result}
+    access = effective_memberships.c
+    result = ctx.db.execute(
+        select(m.User, access.role, access.direct_id, access.direct_role, access.can_read_secrets, access.can_write_secrets)
+        .join(effective_memberships, access.user_id == m.User.id)
+        .where(access.project_id == ctx.project_id)
+        .order_by(m.User.name, m.User.id)
+    )
+    return {"items": [
+        {"id": direct_id or user.id, "user_id": user.id, "name": user.name, "email": user.email,
+         "role": role, "directRole": direct_role, "can_read_secrets": can_read, "can_write_secrets": can_write}
+        for user, role, direct_id, direct_role, can_read, can_write in result
+    ]}
 
 
 @operation("members:write", "manager", write=True)
@@ -722,7 +727,12 @@ def transfer_project_management(
     )
     if not new:
         fail("NOT_FOUND", "Новый руководитель должен состоять в проекте", 404)
-    ctx.member.role = former_owner_role
+    former = ctx.db.scalar(select(m.Membership).where(
+        m.Membership.project_id == ctx.project_id, m.Membership.user_id == ctx.user_id
+    ))
+    if former is None:
+        fail("OWNER_PROTECTED", "Полномочие руководителя недоступно", 409)
+    former.role = former_owner_role
     new.role, new.can_read_secrets, new.can_write_secrets = "owner", True, True
     ctx.project.owner_id = new_owner_user_id
     ctx.project.version += 1

@@ -2770,6 +2770,35 @@ small {
 .settings-content {
   max-width: 700px;
 }
+.participant-groups {
+  padding: 20px;
+}
+.group-fields,
+.group-form,
+.group-member,
+.group-stack {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.group-fields {
+  padding: 0;
+  border: 0;
+}
+.group-form > button,
+.group-fields > button {
+  justify-self: start;
+}
+.group-member {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.group-member-name {
+  overflow-wrap: anywhere;
+}
+.group-actions {
+  flex-wrap: wrap;
+}
 .settings-hint {
   font-size: 11px;
   color: var(--muted);

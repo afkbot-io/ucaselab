@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from . import models as m
 from .discussion_targets import target_visible
+from .group_access import effective_memberships
 from .operations import operation
 from .security import fail
 
@@ -17,7 +18,7 @@ EventIds = Annotated[list[str], Field(max_length=100)]
 
 
 def activity_query(ctx, all_projects=False):
-    a, member, thread = m.Audit, m.Membership, m.Thread
+    a, member, thread = m.Audit, effective_memberships.c, m.Thread
     kind = case(
         (a.action.like("discussion.%"), "thread"),
         (a.action.like("use_cases.%"), "use_case"),
@@ -58,7 +59,7 @@ def activity_query(ctx, all_projects=False):
             m.RunItem.run_id,
             m.RunItem.id.label("run_item_id"),
         )
-        .join(member, and_(member.project_id == a.project_id, member.user_id == ctx.user_id))
+        .join(effective_memberships, and_(member.project_id == a.project_id, member.user_id == ctx.user_id))
         .join(m.Project, m.Project.id == a.project_id)
         .join(m.User, m.User.id == a.actor_id)
         .outerjoin(

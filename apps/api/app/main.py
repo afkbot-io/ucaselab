@@ -32,6 +32,7 @@ from .agent_bootstrap import router as agent_router
 from .auth import router as auth_router
 from .config import settings
 from .db import SessionLocal, get_db
+from .group_routes import router as group_router
 from .keycloak_routes import router as keycloak_router
 from .operations import REGISTRY, Context, dispatch, operation
 from .security import SCOPES, authenticate, aware, digest, fail, membership
@@ -90,6 +91,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings().allowed_hosts
 app.include_router(auth_router)
 app.include_router(keycloak_router)
 app.include_router(agent_router)
+app.include_router(group_router)
 
 
 @app.middleware("http")

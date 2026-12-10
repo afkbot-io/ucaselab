@@ -2,6 +2,7 @@ import { editorDraftKey, isProposalDraft, useEditorDraft, proposalItemIds, remem
 import { ProposalDraftPreview, UnassignedProposalDrafts } from "./draft-preview";
 import { DiscussionButton } from "./discussions";
 import { useTheme } from "./theme";
+import { ParticipantGroups } from "./ParticipantGroups";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
@@ -2121,7 +2122,7 @@ function GeneralSettings({ reload }: { reload: () => void }) {
               >
                 <option value="">Выберите участника</option>
                 {members.data?.items
-                  .filter((m) => m.role !== "owner")
+                  .filter((m) => m.role !== "owner" && m.directRole !== null)
                   .map((m) => (
                     <option key={m.user_id} value={m.user_id}>
                       {m.name} · {roles[m.role]}
@@ -2212,6 +2213,10 @@ function TeamSettings() {
                   </td>
                   <td>
                     <span className="tag">{roles[m.role]}</span>
+                    {m.directRole === null && <p><small>Через группу</small></p>}
+                    {m.directRole && m.directRole !== m.role && (
+                      <p><small>Напрямую · {roles[m.directRole]}</small></p>
+                    )}
                   </td>
                   <td>
                     <small>
@@ -2221,9 +2226,14 @@ function TeamSettings() {
                   </td>
                   <td>
                     {manager &&
+                      m.directRole !== null &&
                       m.role !== "owner" &&
                       (project.role === "owner" || m.role !== "manager") && (
-                        <Button variant="ghost" onClick={() => setEdit(m)}>
+                        <Button
+                          variant="ghost"
+                          aria-label={`Сменить роль ${m.name}`}
+                          onClick={() => setEdit({ ...m, role: m.directRole ?? m.role })}
+                        >
                           <Pencil size={14} />
                         </Button>
                       )}
@@ -2233,6 +2243,9 @@ function TeamSettings() {
             </tbody>
           </table>
         </div>
+      )}
+      {project.role === "owner" && (
+        <ParticipantGroups key={project.id} projectId={project.id} onAccessChange={data.reload} />
       )}
       {manager &&
         invitations.data?.items.some((i) => !i.revoked && !i.accepted) && (

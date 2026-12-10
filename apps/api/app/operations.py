@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 from .db import Base
+from .group_access import ProjectAccess, effective_memberships
 from .security import ROLE_RANK, Actor, content_hash, fail, membership
 
 ModelT = TypeVar("ModelT", bound=Base)
@@ -25,7 +26,7 @@ class Context:
     db: Session
     actor: Actor
     project: m.Project | None = None
-    member: m.Membership | None = None
+    member: ProjectAccess | None = None
 
     @property
     def user_id(self) -> str:
@@ -178,34 +179,36 @@ def fields(obj, *names):
 def notify(ctx, event, title, resource_type, resource_id, user_ids=None, qa_only=False):
     from .config import settings
 
-    members = ctx.db.scalars(select(m.Membership).where(m.Membership.project_id == ctx.project_id)).all()
-    recipients = set(user_ids or [])
-    if user_ids is None:
-        recipients.update(x.user_id for x in members if ROLE_RANK[x.role] >= (1 if qa_only else 0))
-    subscriptions = ctx.db.scalars(
-        select(m.Subscription).where(
-            m.Subscription.project_id == ctx.project_id,
-            m.Subscription.resource_type == resource_type,
-            m.Subscription.resource_id == resource_id,
-        )
-    ).all()
-    muted = {s.user_id for s in subscriptions if s.level == "muted"}
-    eligible = {x.user_id for x in members if not qa_only or ROLE_RANK[x.role] >= 1}
-    for user_id in (recipients & eligible) - muted - {ctx.user_id}:
-        user = ctx.db.get(m.User, user_id)
+    access = effective_memberships.c
+    muted = select(m.Subscription.user_id).where(
+        m.Subscription.project_id == ctx.project_id,
+        m.Subscription.resource_type == resource_type,
+        m.Subscription.resource_id == resource_id,
+        m.Subscription.level == "muted",
+    )
+    recipients = (
+        select(m.User)
+        .join(effective_memberships, access.user_id == m.User.id)
+        .where(access.project_id == ctx.project_id, m.User.id != ctx.user_id, m.User.id.not_in(muted))
+    )
+    if user_ids is not None:
+        recipients = recipients.where(m.User.id.in_(user_ids))
+    if qa_only:
+        recipients = recipients.where(access.role.in_(("tester", "manager", "owner")))
+    for user in ctx.db.scalars(recipients):
         preferences = user.preferences.get(ctx.project_id, {})
         if preferences.get(event, True) is False:
             continue
         notification = m.Notification(
             project_id=ctx.project_id,
-            user_id=user_id,
+            id=m.uid(),
+            user_id=user.id,
             event=event,
             title=title[:240],
             resource_type=resource_type,
             resource_id=resource_id,
         )
         ctx.db.add(notification)
-        ctx.db.flush()
         if settings().email_enabled and preferences.get("email", False):
             # Only a notification ID enters the outbox. Membership is checked again at delivery.
             ctx.db.add(m.Outbox(kind="notification_email", payload={"notification_id": notification.id}))

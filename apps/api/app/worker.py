@@ -14,6 +14,7 @@ from sqlalchemy import select
 from . import models as m
 from .config import settings
 from .db import SessionLocal
+from .group_access import effective_access
 from .security import decrypt
 
 log = logging.getLogger("ucaselab.worker")
@@ -54,12 +55,7 @@ def process_one():
             elif event.kind == "notification_email":
                 notification = db.get(m.Notification, event.payload["notification_id"])
                 member = (
-                    db.scalar(
-                        select(m.Membership).where(
-                            m.Membership.project_id == notification.project_id,
-                            m.Membership.user_id == notification.user_id,
-                        )
-                    )
+                    effective_access(db, notification.project_id, notification.user_id)
                     if notification
                     else None
                 )

@@ -8,6 +8,7 @@ from . import models as m
 from .cases import case_data, case_revision
 from .core import Title
 from .discussion_targets import TargetType, target_object, target_path, target_visible, thread_target
+from .group_access import effective_memberships
 from .notification_visibility import notification_query
 from .operations import fields, notify, operation
 from .schemas import Anchor
@@ -119,10 +120,11 @@ def mention_ids(body):
 
 
 def eligible_members(ctx, kind, target_id, qa_only=False):
-    member = m.Membership
+    member = effective_memberships.c
     return list(
         ctx.db.scalars(
-            select(member.user_id).where(
+            select(member.user_id).join(m.User, m.User.id == member.user_id).where(
+                m.User.verified,
                 member.project_id == ctx.project_id,
                 true() if not qa_only else member.role != "developer",
                 target_visible(kind, target_id, ctx.project_id, member.role != "developer", member.user_id),
