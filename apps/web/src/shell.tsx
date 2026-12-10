@@ -142,6 +142,7 @@ export function App() {
           path="/profile"
           element={<ProfileRoute loading={projects.loading} />}
         />
+        <Route path="/agent-access" element={<ProfileRoute loading={projects.loading} agentAccess />} />
         <Route path="/invite" element={<Invitation />} />
         <Route path="/p/:projectId/*" element={<Workspace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -150,7 +151,7 @@ export function App() {
   );
 }
 
-function ProfileRoute({ loading }: { loading: boolean }) {
+function ProfileRoute({ loading, agentAccess = false }: { loading: boolean; agentAccess?: boolean }) {
   const session = useSession();
   const location = useLocation();
   if (loading) return <Loading />;
@@ -158,12 +159,12 @@ function ProfileRoute({ loading }: { loading: boolean }) {
     (p) =>
       p.id === sessionStorage.getItem("ucaselab:lastProject") && !p.archived,
   );
-  if (selected) return <Navigate to={`/p/${selected.id}/profile${location.search}${location.hash}`} replace />;
+  if (selected) return <Navigate to={`/p/${selected.id}/${agentAccess ? "agent-access" : "profile"}${location.search}${location.hash}`} replace />;
   return (
     <>
       <Topbar />
       <main className="profile-page" id="main-content" tabIndex={-1}>
-        <ProfilePage />
+        <ProfilePage agentAccess={agentAccess} />
       </main>
     </>
   );
@@ -785,8 +786,7 @@ function Workspace() {
     ["accounts", "Тестовые аккаунты", Users],
     ["reports", "Отчёты", FileBarChart2],
   ] as const;
-  const mcpActive = location.pathname === `/p/${project.id}/profile` &&
-    ["mcp", "skills"].includes(new URLSearchParams(location.search).get("tab") || "profile");
+  const mcpActive = location.pathname.endsWith("/agent-access");
   const navigation = (
     <nav className="sidebar" aria-label="Основная навигация">
       <span className="nav-caption">ПРОЕКТ</span>
@@ -835,11 +835,11 @@ function Workspace() {
         <Link
           className={"nav-link " + (mcpActive ? "active" : "")}
           aria-current={mcpActive ? "page" : undefined}
-          to={`/p/${project.id}/profile?tab=mcp`}
+          to={`/p/${project.id}/agent-access`}
           onClick={() => setMenu(false)}
         >
           <Layers2 size={17} />
-          MCP и навыки
+          Доступ агенту
         </Link>
         <div className="sidebar-note">
           {roles[project.role]}
@@ -899,6 +899,7 @@ function Workspace() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="agent-access" element={<ProfilePage agentAccess />} />
             <Route path="*" element={<Navigate to="cases" replace />} />
           </Routes>
         </main>

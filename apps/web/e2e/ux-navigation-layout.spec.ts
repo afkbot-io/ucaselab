@@ -19,12 +19,13 @@ test("settings URLs restore every real tab and browser history", async ({ page, 
 test("avatar and explicit MCP navigation preserve distinct intent including global redirect", async ({ page, workspace }) => {
   await page.goto(`/p/${workspace.project.id}/cases`);
   await page.locator(".topbar .avatar").click();
-  await expect(page.locator(".sidebar a[href$=\"profile?tab=mcp\"]")).not.toHaveClass(/active/);
-  await expect(page.getByRole("tab", { name: "Профиль", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".sidebar a[href$=\"/agent-access\"]")).not.toHaveClass(/active/);
+  await expect(page.getByRole("heading", { name: "Профиль", exact: true })).toBeVisible();
   await page.goto("/profile?tab=skills");
+  await expect(page).toHaveURL(/\/agent-access\?tab=skills$/);
   await expect(page.getByRole("tab", { name: "Навыки для агента", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goto(`/p/${workspace.project.id}/profile?tab=mcp`);
-  await expect(page.getByRole("tab", { name: "MCP-доступ", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "MCP и токены", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 for (const theme of ["light", "dark"] as const) {

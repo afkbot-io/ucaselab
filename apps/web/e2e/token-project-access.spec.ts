@@ -248,10 +248,11 @@ test("empty catalogue and catalogue retry explain access without losing selectio
 
 test("project checkbox accepts native pointer and keyboard without losing the bearer selection", async ({ page, workspace, api }, info) => {
   // Make the scroll precondition independent of other tests and their catalogues.
+  const scrollingProjects: Project[] = [];
   for (let index = 0; index < 12; index++) {
-    await api.call("create_project", null, {
+    scrollingProjects.push(await api.call<Project>("create_project", null, {
       name: `А прокрутка ${randomUUID().slice(0, 8)}`, key: "S" + randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase(),
-    });
+    }));
   }
   const other = await api.call<Project>("create_project", null, {
     name: "Другой проект " + randomUUID().slice(0, 8), key: "K" + randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase(),
@@ -273,7 +274,13 @@ test("project checkbox accepts native pointer and keyboard without losing the be
   await row.getByRole("button", { name: "Изменить доступ", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Изменить доступ", exact: true });
   await dialog.getByRole("radio", { name: "Выбранные проекты", exact: true }).check();
-  const checkbox = dialog.getByRole("checkbox", { name: workspace.project.name, exact: false });
+  const list = dialog.getByRole("region", { name: "Список проектов" });
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  const fixtureNames = new RegExp(scrollingProjects.map((project) => project.name).join("|"));
+  const checkbox = list.getByRole("checkbox", { name: fixtureNames }).last();
+  const accessibleName = await checkbox.locator("..").innerText();
+  const chosen = scrollingProjects.find((project) => accessibleName.includes(project.name));
+  expect(chosen).toBeDefined();
   await expect(checkbox).not.toBeInViewport();
   // Capture the browser's actual hit targets. In the WebKit regression, native
   // scrolling sent down to this input but up to another row, so no click fired.
@@ -344,9 +351,9 @@ test("project checkbox accepts native pointer and keyboard without losing the be
   await page.unroute(savePath);
   const listed = await (await page.request.get("/api/tokens")).json();
   const saved = listed.items.find((item: { id: string }) => item.id === token.id);
-  expect(saved.project_ids).toEqual([workspace.project.id]);
+  expect(saved.project_ids).toEqual([chosen!.id]);
   expect(saved.expires_at).toBe(token.expires_at);
-  expect((await context(workspace.project.id)).status()).toBe(200);
+  expect((await context(chosen!.id)).status()).toBe(200);
   expect((await context(other.id)).status()).toBe(404);
   if (info.project.use.hasTouch) {
     await page.setViewportSize({ width: 390, height: 844 });

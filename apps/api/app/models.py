@@ -431,3 +431,25 @@ class ActivityRead(Base):
 
 Index("ix_thread_target", Thread.project_id, Thread.target_type, Thread.target_id)
 Index("ix_activity_order", Audit.project_id, Audit.created_at, Audit.id)
+
+
+class KeycloakBinding(Base):
+    __tablename__ = "keycloak_bindings"
+    __table_args__ = (UniqueConstraint("issuer", "user_id"),)
+
+    issuer: Mapped[str] = mapped_column(String(512), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+
+
+class KeycloakFlow(Base):
+    __tablename__ = "keycloak_flows"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    browser: Mapped[str] = mapped_column(String(64))
+    policy: Mapped[str] = mapped_column(String(64))
+    phase: Mapped[str] = mapped_column(String(8))
+    nonce: Mapped[str] = mapped_column(String(43), default="")
+    verifier: Mapped[str] = mapped_column(String(43), default="")
+    subject: Mapped[str | None] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
