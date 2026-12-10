@@ -49,6 +49,11 @@ test("create, edit, publish and compare a case without silently changing its pub
   });
   expect(c.content.tags).toEqual(["Авторизация"]);
   await page.goto(`/p/${pid}/cases/${c.id}`);
+  await expect(page.getByRole("button", { name: "Опубликовать", exact: true })).toBeVisible();
+  let extraCaseReads = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/actions/get_use_case") extraCaseReads++;
+  });
   await page.getByRole("button", { name: "Опубликовать", exact: true }).click();
   await page
     .getByLabel("Что вошло в эту версию", { exact: true })
@@ -82,6 +87,18 @@ test("create, edit, publish and compare a case without silently changing its pub
     published_only: true,
   });
   expect(old.content.goal).toContain("возвращается к форме входа");
+  expect(extraCaseReads).toBe(0);
+  const restored = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/actions/restore_use_case_revision",
+  );
+  await page.getByRole("button", { name: "Восстановить", exact: true }).click();
+  const restoredResponse = await restored;
+  expect(restoredResponse.ok()).toBeTruthy();
+  const afterRestore: UseCase = await restoredResponse.json();
+  await expect(page.getByRole("combobox", { name: "Новая версия" })).toHaveValue(afterRestore.revision_id);
+  expect(afterRestore.content.goal).toBe(old.content.goal);
+  expect(afterRestore.current_publication_id).toBe(old.current_publication_id);
+  expect(extraCaseReads).toBe(0);
 });
 
 test("comments retain their step anchor, can be edited and resolved", async ({

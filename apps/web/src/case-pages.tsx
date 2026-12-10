@@ -714,6 +714,11 @@ export function CasePage() {
   const selectedThread = params.get("thread");
   const comments = commentsOpen || !!selectedThread;
   const discussionTrigger = useRef<HTMLButtonElement>(null);
+  function applyCaseUpdate(updated: UseCase) {
+    data.setData((current) =>
+      current?.id === updated.id && current.version <= updated.version ? updated : current,
+    );
+  }
   function closeComments() {
     setComments(false);
     if (selectedThread)
@@ -877,7 +882,7 @@ export function CasePage() {
             }}
           />
         ) : tab === "history" ? (
-          <History case_={c} reload={data.reload} />
+          <History case_={c} onUpdate={applyCaseUpdate} />
         ) : tab === "executions" ? (
           <ExecutionHistory caseId={c.id} />
         ) : (
@@ -903,7 +908,7 @@ export function CasePage() {
           title="Редактирование юзер-кейса"
           onClose={() => setEdit(false)}
           onSave={async (content, folder_id, message) => {
-            await action<UseCase>("save_use_case_draft", project.id, {
+            const updated = await action<UseCase>("save_use_case_draft", project.id, {
               use_case_id: c.id,
               expected_version: c.version,
               base_revision_id: c.revision_id,
@@ -912,8 +917,8 @@ export function CasePage() {
               change_folder: folder_id !== c.folder_id,
               folder_id,
             });
+            applyCaseUpdate(updated);
             setEdit(false);
-            data.reload();
             toast("Черновик сохранён");
           }}
         />
@@ -922,7 +927,7 @@ export function CasePage() {
         <PublishDialog
           case_={c}
           close={() => setPublish(false)}
-          reload={data.reload}
+          onUpdate={applyCaseUpdate}
         />
       )}
       {run && (
@@ -993,11 +998,11 @@ export function NameDialog({
 function PublishDialog({
   case_: c,
   close,
-  reload,
+  onUpdate,
 }: {
   case_: UseCase;
   close: () => void;
-  reload: () => void;
+  onUpdate: (updated: UseCase) => void;
 }) {
   const { project } = useProject();
   const [message, set] = useState("");
@@ -1009,14 +1014,14 @@ function PublishDialog({
       </p>
       <Form
         onSubmit={async () => {
-          await action("publish_use_case", project.id, {
+          const updated = await action<UseCase>("publish_use_case", project.id, {
             use_case_id: c.id,
             expected_version: c.version,
             revision_id: c.revision_id,
             message,
           });
+          onUpdate(updated);
           close();
-          reload();
         }}
       >
         <Field label="Что вошло в эту версию">
@@ -1484,7 +1489,13 @@ function VariantTable({
     </section>
   );
 }
-function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
+function History({
+  case_: c,
+  onUpdate,
+}: {
+  case_: UseCase;
+  onUpdate: (updated: UseCase) => void;
+}) {
   const { project } = useProject();
   type Revision = {
     id: string;
@@ -1504,18 +1515,33 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
           message: string;
         }[];
       }>("list_use_case_history", project.id, { use_case_id: c.id }),
-    [project.id, c.id, c.revision_id],
+    [project.id, c.id, c.revision_id, c.publication_number],
   );
-  const [from, setFrom] = useState(""),
-    [to, setTo] = useState(c.revision_id),
-    [diff, setDiff] = useState<
-      { path: string; kind: string; before: unknown; after: unknown }[] | null
-    >(null),
+  type Change = { path: string; kind: string; before: unknown; after: unknown };
+  const [selectedFrom, setFrom] = useState(""),
+    [selectedTo, setTo] = useState(""),
+    [comparison, setComparison] = useState<{
+      from: string;
+      to: string;
+      changes: Change[];
+    } | null>(null),
     [preview, setPreview] = useState<CaseContent | null>(null);
-  useEffect(() => {
-    if (history.data?.revisions.length)
-      setFrom(history.data.revisions[1]?.id || history.data.revisions[0].id);
-  }, [history.data]);
+  const revisions = history.data?.revisions || [];
+  const from = revisions.some((revision) => revision.id === selectedFrom)
+    ? selectedFrom
+    : (revisions[1] || revisions[0])?.id || "";
+  const to = revisions.some((revision) => revision.id === selectedTo)
+    ? selectedTo
+    : revisions[0]?.id || "";
+  const diff = comparison?.from === from && comparison.to === to
+    ? comparison.changes
+    : null;
+  const publications = new Map<string, NonNullable<typeof history.data>["publications"]>();
+  for (const publication of history.data?.publications || []) {
+    const group = publications.get(publication.revision_id) || [];
+    group.push(publication);
+    publications.set(publication.revision_id, group);
+  }
   if (history.loading) return <Loading />;
   if (history.error)
     return <ErrorState error={history.error} retry={history.reload} />;
@@ -1536,7 +1562,7 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           >
-            {history.data?.revisions.map((r) => (
+            {revisions.map((r) => (
               <option key={r.id} value={r.id}>
                 Ревизия {r.number}
               </option>
@@ -1549,7 +1575,7 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
             value={to}
             onChange={(e) => setTo(e.target.value)}
           >
-            {history.data?.revisions.map((r) => (
+            {revisions.map((r) => (
               <option key={r.id} value={r.id}>
                 Ревизия {r.number}
               </option>
@@ -1559,7 +1585,7 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
             disabled={!from || !to}
             variant="secondary"
             onAction={async () => {
-              const r = await action<{ changes: typeof diff }>(
+              const result = await action<{ changes: Change[] }>(
                 "compare_use_case_revisions",
                 project.id,
                 {
@@ -1568,7 +1594,7 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
                   to_revision_id: to,
                 },
               );
-              setDiff(r.changes);
+              setComparison({ from, to, changes: result.changes });
             }}
           >
             <GitCompareArrows size={14} />
@@ -1614,10 +1640,8 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
         </div>
       )}
       <div className="panel">
-        {history.data?.revisions.map((r) => {
-          const pubs = history.data!.publications.filter(
-            (p) => p.revision_id === r.id,
-          );
+        {revisions.map((r) => {
+          const pubs = publications.get(r.id) || [];
           return (
             <div className="list-row" key={r.id}>
               <div className="history-marker">
@@ -1657,13 +1681,12 @@ function History({ case_: c, reload }: { case_: UseCase; reload: () => void }) {
                   <AsyncButton
                     variant="ghost"
                     onAction={async () => {
-                      await action("restore_use_case_revision", project.id, {
+                      const updated = await action<UseCase>("restore_use_case_revision", project.id, {
                         use_case_id: c.id,
                         expected_version: c.version,
                         revision_id: r.id,
                       });
-                      reload();
-                      history.reload();
+                      onUpdate(updated);
                     }}
                   >
                     <RotateCcw size={14} />
