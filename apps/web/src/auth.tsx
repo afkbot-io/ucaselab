@@ -117,9 +117,9 @@ export function AuthPage({ onLogin }: { onLogin: () => Promise<void> }) {
           {keycloakError && <p className="error" role="alert">{keycloakError}</p>}
           {linking && <p className="note">Войдите по паролю UCaseLab, чтобы связать существующий аккаунт с Keycloak.</p>}
           {singleSignOn ? (
-            <form action="/api/auth/keycloak/login" method="get">
-              <Button type="submit" className="full">Войти через Keycloak</Button>
-            </form>
+            <Button type="button" className="full" onClick={() => window.location.assign("/api/auth/keycloak/login")}>
+              Войти через Keycloak
+            </Button>
           ) : mailUnavailable ? (
             <Link to="/auth/login" className="text-link">
               Вернуться ко входу
