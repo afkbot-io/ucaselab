@@ -1149,11 +1149,14 @@ small {
 .auth-layout {
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
 
 .auth-main {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   padding: 50px 24px;
