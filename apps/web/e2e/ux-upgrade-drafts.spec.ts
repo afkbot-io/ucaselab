@@ -35,21 +35,34 @@ test("production v1 drafts remain copyable without title-based import or v2 over
     expect(await text.evaluate((el: HTMLTextAreaElement) => el.selectionStart === 0 && el.selectionEnd === el.value.length)).toBe(true);
   };
   await reveal();
-  await page.keyboard.press("Control+C");
-  const clipboard = await page.context().newPage();
-  try {
-    await clipboard.setContent('<textarea aria-label="Проверка вставки"></textarea>');
-    await clipboard.getByLabel("Проверка вставки", { exact: true }).focus();
-    await clipboard.keyboard.press("Control+V");
-    await expect(clipboard.getByLabel("Проверка вставки", { exact: true })).toHaveValue(/Старый текст v1/);
-  } finally { await clipboard.close(); }
-  await page.bringToFront();
+  const copy = page.getByRole("button", { name: "Копировать текст", exact: true });
+  const selectedText = page.getByLabel("Текст старого черновика для копирования", { exact: true });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Clipboard permission denied")),
+    });
+  });
+  await copy.click();
+  await expect(page.getByRole("status")).toContainText("Текст выделен");
+  expect(await selectedText.evaluate((node: HTMLTextAreaElement) => node.selectionEnd === node.value.length)).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (text: string) => { document.documentElement.dataset.copiedDraft = text; },
+    });
+  });
+  await copy.click();
+  await expect(page.getByRole("status")).toContainText("Текст скопирован");
+  await expect(page.locator("html")).toHaveAttribute("data-copied-draft", /Старый текст v1/);
   await expect(page.getByRole("dialog")).not.toContainText("Чужой текст");
   await expect(page.getByRole("dialog")).not.toContainText("Другой проект");
   expect(await page.evaluate(({ key, saved }) => ({ legacy: sessionStorage.getItem(key), v2: sessionStorage.getItem(saved.v2) }), { key, saved })).toEqual({ legacy: saved.raw, v2: saved.value });
   const goal = page.getByLabel("Цель", { exact: true });
   await goal.focus();
-  await goal.press("End");
+  await goal.evaluate((node: HTMLTextAreaElement) => {
+    node.setSelectionRange(node.value.length, node.value.length);
+  });
   await goal.pressSequentially(" — новый ввод", { delay: 10 });
   await expect(goal).toHaveValue("Текущий черновик v2 — новый ввод");
   await expect(goal).toBeFocused();

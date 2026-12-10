@@ -110,6 +110,12 @@ test("access forms fit narrow screens and themes with keyboard and accessible la
   await page.goto(`/p/${workspace.project.id}/cases`);
   await page.goto("/profile?tab=mcp");
   const name = "Визуальная проверка " + randomUUID().slice(0, 8);
+  let profileRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/auth/me") profileRequests++;
+  });
+  await expect(page.getByRole("heading", { name: "Доступ агенту", exact: true })).toBeVisible();
+  profileRequests = 0;
   await api.call("update_project", workspace.project.id, {
     name: "ДлинноеИмяПроекта".repeat(9), expected_version: workspace.project.version,
   });
@@ -119,6 +125,7 @@ test("access forms fit narrow screens and themes with keyboard and accessible la
   await create.getByRole("radio", { name: "Все проекты", exact: true }).check();
   await create.getByRole("button", { name: "Создать токен", exact: true }).click();
   await page.getByRole("button", { name: "Токен сохранён", exact: true }).click();
+  expect(profileRequests).toBe(0);
   for (const theme of ["light", "dark"] as const) {
     await api.profile({ theme });
     await page.reload();
@@ -161,7 +168,8 @@ test("access forms fit narrow screens and themes with keyboard and accessible la
         await expect(edit).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(editButton).toBeFocused();
-        await page.keyboard.press("Tab");
+        const fullKeyboardNavigation = info.project.name === "webkit" && process.platform === "darwin";
+        await page.keyboard.press(fullKeyboardNavigation ? "Alt+Tab" : "Tab");
         await expect(row.getByRole("button", { name: "Отозвать", exact: true })).toBeFocused();
         await page.screenshot({ path: info.outputPath(`token-list-actions-${theme}-${width}.png`), fullPage: true });
         if (info.project.use.hasTouch) {
@@ -186,7 +194,10 @@ test("empty catalogue and catalogue retry explain access without losing selectio
   await expect(create).toContainText("Нет доступных активных проектов");
   // A stale session selection is still explicit; no new selection is inferred as all.
   const access = create.getByRole("group", { name: "Доступ к проектам", exact: true });
-  for (const checkbox of await access.getByRole("checkbox").all()) await checkbox.uncheck();
+  const staleSelections = access.getByRole("checkbox", { checked: true });
+  const staleCount = await staleSelections.count();
+  for (let index = 0; index < staleCount; index++) await staleSelections.first().press("Space");
+  await expect(staleSelections).toHaveCount(0);
   await expect(create.getByRole("button", { name: "Создать токен", exact: true })).toBeDisabled();
   await create.getByRole("radio", { name: "Все проекты", exact: true }).check();
   const name = "Пустой каталог " + randomUUID().slice(0, 8);
@@ -238,6 +249,16 @@ test("empty catalogue and catalogue retry explain access without losing selectio
   await expect(edit).not.toContainText("Недоступный проект");
   await expect(edit.getByRole("button", { name: "Сохранить доступ", exact: true })).toBeDisabled();
   await page.screenshot({ path: info.outputPath("token-unknown-catalogue-error.png"), fullPage: true });
+  await page.unroute("**/api/actions/list_projects");
+  let repeatedPages = 0;
+  await page.route("**/api/actions/list_projects", (route) => {
+    repeatedPages++;
+    return route.fulfill({ json: { items: [workspace.project], total: 501, next_offset: 500 } });
+  });
+  await edit.getByRole("button", { name: "Повторить", exact: true }).click();
+  await expect(edit).toContainText("Не удалось продолжить загрузку списка проектов.");
+  expect(repeatedPages).toBe(2);
+  await expect(edit.getByRole("button", { name: "Сохранить доступ", exact: true })).toBeDisabled();
   await page.unroute("**/api/actions/list_projects");
   await edit.getByRole("button", { name: "Повторить", exact: true }).click();
   await expect(edit.getByRole("checkbox", { name: workspace.project.name, exact: false })).toBeChecked();

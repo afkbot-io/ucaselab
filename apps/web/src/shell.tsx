@@ -74,9 +74,15 @@ for (const key of Object.keys(sessionStorage)) {
   }
 }
 
+type SessionResponse = {
+  user: User;
+  available_scopes: string[];
+};
+
 export function App() {
-  const [user, setUser] = useState<User | null>(null),
+  const [currentSession, setCurrentSession] = useState<SessionResponse | null>(null),
     [loading, setLoading] = useState(true);
+  const user = currentSession?.user;
   const initialSession = useRef<AbortController | null>(null);
   const location = useLocation();
   const { setTheme } = useTheme();
@@ -86,9 +92,9 @@ export function App() {
   useEffect(() => {
     const controller = new AbortController();
     initialSession.current = controller;
-    request<{ user: User }>("/auth/me", { signal: controller.signal })
-      .then((r) => { if (!controller.signal.aborted) setUser(r.user); })
-      .catch(() => { if (!controller.signal.aborted) setUser(null); })
+    request<SessionResponse>("/auth/me", { signal: controller.signal })
+      .then((r) => { if (!controller.signal.aborted) setCurrentSession(r); })
+      .catch(() => { if (!controller.signal.aborted) setCurrentSession(null); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);
@@ -105,14 +111,14 @@ export function App() {
         key={location.pathname + location.search}
         onLogin={async () => {
           initialSession.current?.abort();
-          const r = await request<{ user: User }>("/auth/me");
-          setUser(r.user);
+          const r = await request<SessionResponse>("/auth/me");
+          setCurrentSession(r);
           setLoading(false);
         }}
       />
     );
   if (loading) return <Loading />;
-  if (!user) {
+  if (!currentSession || !user) {
     if (location.pathname.startsWith("/invite"))
       sessionStorage.setItem(
         "after_login",
@@ -122,16 +128,17 @@ export function App() {
   }
   const session = {
     user,
+    availableScopes: currentSession.available_scopes,
     projects: projects.data?.items || [],
     reloadProjects: projects.reload,
     reloadUser: async () =>
-      setUser((await request<{ user: User }>("/auth/me")).user),
+      setCurrentSession(await request<SessionResponse>("/auth/me")),
     logout: async () => {
       await auth("logout", {});
       Object.keys(sessionStorage)
         .filter((key) => key.startsWith("ucaselab:"))
         .forEach((key) => sessionStorage.removeItem(key));
-      setUser(null);
+      setCurrentSession(null);
     },
   };
   return (
@@ -249,6 +256,7 @@ function Topbar({
     [search, setSearch] = useState(false),
     [switcher, setSwitcher] = useState(false),
     [panel, setPanel] = useState<"activity" | "notifications" | null>(null);
+  const activityTrigger = useRef<HTMLButtonElement>(null);
   const selectedProject =
     project ||
     session.projects.find(
@@ -318,6 +326,7 @@ function Topbar({
               <button
                 className="icon-button"
                 title="История изменений"
+                ref={activityTrigger}
                 aria-label={
                   attention?.unread_activity
                     ? `История изменений: ${attention.unread_activity} непрочитанных`
@@ -387,6 +396,7 @@ function Topbar({
       {panel && project && (
         <Dialog
           title={panel === "activity" ? "История изменений" : "Уведомления"}
+          focusReturnRef={panel === "activity" ? activityTrigger : undefined}
           className="discussion-drawer activity-drawer"
           onClose={() => setPanel(null)}
           focusField={false}

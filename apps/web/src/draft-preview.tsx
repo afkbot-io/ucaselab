@@ -85,18 +85,48 @@ export function UnassignedProposalDrafts({ context, activeIds, pendingId }: { co
 
 function CaseDraftCopies({ drafts, heading, explanation }: { drafts: { key: string; value: CaseDraft }[]; heading: string; explanation: string }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [copyStatus, setCopyStatus] = useState("");
   const copyField = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (selected) { copyField.current?.focus(); copyField.current?.select(); }
   }, [selected]);
+  async function copyDraft() {
+    const field = copyField.current;
+    if (!field) return;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      setCopyStatus("Текст скопирован.");
+    } catch {
+      field.focus();
+      field.select();
+      setCopyStatus("Текст выделен. Скопируйте его с клавиатуры или из контекстного меню.");
+    }
+  }
   if (!drafts.length) return null;
   return <details className="legacy-drafts">
     <summary>{heading} ({drafts.length})</summary>
     <p className="note">{explanation}</p>
-    {drafts.map(({ key, value }, index) => <details key={key}>
+    {drafts.map(({ key, value }, index) => <details key={key} onToggle={(event) => {
+      if (event.target !== event.currentTarget) return;
+      const isOpen = event.currentTarget.open;
+      setExpanded((previous) => {
+        const next = new Set(previous);
+        if (isOpen) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+      if (!isOpen) setSelected((previous) => previous === key ? null : previous);
+    }}>
       <summary>Старый черновик {index + 1}: {value.content.title || "Без названия"}</summary>
+      {expanded.has(key) && <>
       <CaseDraftPreview value={value} />
-      <button type="button" className="text-link" onClick={() => setSelected(key)}>Подготовить текст для копирования</button>
+      <button type="button" className="text-link" onClick={() => {
+        setCopyStatus("");
+        setSelected(key);
+        copyField.current?.focus();
+        copyField.current?.select();
+      }}>Подготовить текст для копирования</button>
       {selected === key && <>
         <label className="field">Текст старого черновика для копирования
           <textarea aria-label="Текст старого черновика для копирования" readOnly ref={copyField} rows={8} value={[
@@ -111,7 +141,9 @@ function CaseDraftCopies({ drafts, heading, explanation }: { drafts: { key: stri
             "Папка: " + (value.folder || "Без папки"), "Что изменилось: " + value.message,
           ].join("\n\n")} />
         </label>
-        <p>Текст выделен. Скопируйте его обычной командой браузера. Старая запись остаётся доступной после обновления.</p>
+        <button type="button" className="text-link" onClick={() => void copyDraft()}>Копировать текст</button>
+        <p role="status">{copyStatus}</p>
+      </>}
       </>}
     </details>)}
   </details>;
