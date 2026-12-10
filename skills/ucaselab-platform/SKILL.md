@@ -2,7 +2,7 @@
 name: ucaselab-platform
 description: "Управляй проектами, окружениями, участниками и настройками UCaseLab через MCP."
 metadata:
-  version: 1.9.2
+  version: 1.9.3
   contract-version: 1.9.2
 ---
 
@@ -46,3 +46,5 @@ create_specification принимает title/description/tags/acceptance_criter
 ## Внимание команды
 
 get_project_attention возвращает личные непрочитанные события, pending_proposals для QA, assigned_runs и счётчики sections. Прочтение mark_notifications_read убирает событие, но открытое предложение остаётся в работе до решения. Счётчики учитывают текущие права; они не подтверждают наличие доступа к скрытому ресурсу. Для конкретной задачи перечитай нужный каталог, а не все разделы проекта.
+
+Для тегов используй list_tags, create_tag и create_specification_tag. Теги кейсов и спецификаций хранятся отдельно. Для папок спецификаций используй create_specification_folder. Новый участник принимает приглашение через вход с указанным email.

@@ -392,3 +392,24 @@ def test_rejected_proposal_removal_over_mcp(rpc, project):
     )
     assert removed == {"id": pid, "archived": True, "version": 3}
     assert rpc("get_proposal", {"project_id": project, "proposal_id": pid})["isError"]
+
+def test_catalog_export_and_tag_creation_over_mcp(rpc, project, content):
+    def invoke(tool, **arguments):
+        return value(rpc(tool, {"project_id": project, **arguments}))
+
+    tag = invoke("create_tag", name="  Критический путь  ")
+    assert tag == {"name": "Критический путь"}
+    assert invoke("create_tag", name="критический ПУТЬ") == tag
+    assert invoke("list_tags")["items"] == [tag["name"]]
+    spec_tag = invoke("create_specification_tag", name="Требования")
+    assert invoke("list_tags", scope="specifications")["items"] == [spec_tag["name"]]
+    original = invoke(
+        "create_use_case", content={**content, "title": "Проверка Ёлки", "tags": [tag["name"]]}
+    )
+    second = invoke("create_use_case", content={**content, "title": "Проверка платежа"})
+    first_page = invoke("list_use_cases", include_content=True, limit=1)
+    assert first_page["items"][0]["content"] == original["content"]
+    assert invoke(
+        "list_use_cases", include_content=True, limit=1, offset=first_page["next_offset"]
+    )["items"][0]["id"] == second["id"]
+    assert invoke("list_use_cases", search="ПРОВЕРКА ёлки")["total"] == 1

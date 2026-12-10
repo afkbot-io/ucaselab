@@ -132,22 +132,22 @@ def dispatch(db, actor, name, project_id=None, arguments=None, idempotency_key=N
             422,
         )
     key = None
-    from .config import settings
-    from .security import canonical
-
-    request_hash = hmac.new(
-        settings().secret_key.encode(),
-        canonical(
-            {"operation": name, "project_id": project_id, "arguments": values.model_dump(mode="json")}
-        ).encode(),
-        hashlib.sha256,
-    ).hexdigest()
-
+    request_hash = ""
     if idempotency_key and (not op["write"] or name == "reveal_test_account_secret"):
         fail("NOT_CACHEABLE", "Эта операция не поддерживает кэш повторного запроса")
     if idempotency_key:
         if len(idempotency_key) > 100:
             fail("INVALID_IDEMPOTENCY_KEY", "Ключ слишком длинный")
+        from .config import settings
+        from .security import canonical
+
+        request_hash = hmac.new(
+            settings().secret_key.encode(),
+            canonical(
+                {"operation": name, "project_id": project_id, "arguments": values.model_dump(mode="json")}
+            ).encode(),
+            hashlib.sha256,
+        ).hexdigest()
         key = f"{actor.user.id}:{project_id}:{idempotency_key}"
         if db.bind.dialect.name == "postgresql":
             db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int(content_hash(key)[:15], 16)})

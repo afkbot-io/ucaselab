@@ -625,9 +625,14 @@ def invite_project_member(
     if role == "manager":
         ctx.require("owner")
     email = str(email).casefold()
-    for member in rows(ctx, m.Membership):
-        if ctx.db.get(m.User, member.user_id).email == email:
-            fail("ALREADY_MEMBER", "Пользователь уже состоит в проекте", 409)
+    direct_member = (
+        select(m.Membership.id)
+        .join(m.User, m.User.id == m.Membership.user_id)
+        .where(m.Membership.project_id == ctx.project_id, m.User.email == email)
+        .exists()
+    )
+    if ctx.db.scalar(select(direct_member)):
+        fail("ALREADY_MEMBER", "Пользователь уже состоит в проекте", 409)
     raw = secrets.token_urlsafe(32)
     invitation = m.Invitation(
         project_id=ctx.project_id,

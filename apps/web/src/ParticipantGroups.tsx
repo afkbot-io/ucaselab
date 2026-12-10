@@ -147,11 +147,6 @@ export function ParticipantGroups({
       aria-labelledby={id + "-title"}
     >
       <h2 id={id + "-title"}>{"Группы участников"}</h2>
-      <p className="settings-hint">
-        {
-          "Подключайте одну группу к нескольким проектам. Изменения состава действуют во всех подключённых проектах."
-        }
-      </p>
       {loadError && (
         <p className="note" role="alert">
           {loadError}
@@ -183,7 +178,7 @@ export function ParticipantGroups({
                 </option>
                 {groups.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.role ? "" + item.name + " · подключена" : item.name}
+                    {item.role ? item.name + " · подключена" : item.name}
                   </option>
                 ))}
               </select>
@@ -191,7 +186,7 @@ export function ParticipantGroups({
           ) : (
             <p className="settings-hint">
               {
-                "Нет групп. Создайте первую, чтобы выдать доступ нескольким участникам."
+                "Нет групп"
               }
             </p>
           ))}
@@ -292,7 +287,7 @@ export function ParticipantGroups({
                 )}
                 {members?.length === 0 && (
                   <p className="settings-hint">
-                    {"В группе пока нет участников."}
+                    {"Нет участников в группе"}
                   </p>
                 )}
                 {members?.map((member) => (

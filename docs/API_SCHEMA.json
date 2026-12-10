@@ -1267,6 +1267,52 @@
         "type": "object"
       }
     },
+    "create_specification_tag": {
+      "description": "Добавить тег в словарь спецификаций проекта. Повтор возвращает существующее написание.",
+      "scope": "specifications:write",
+      "role": "tester",
+      "write": true,
+      "global": false,
+      "arguments": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "create_specification_tagInput",
+        "type": "object"
+      }
+    },
+    "create_tag": {
+      "description": "Добавить тег в словарь кейсов проекта. Повтор возвращает существующее написание.",
+      "scope": "use_cases:write",
+      "role": "tester",
+      "write": true,
+      "global": false,
+      "arguments": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "create_tagInput",
+        "type": "object"
+      }
+    },
     "create_test_account": {
       "description": "Создать тестовый аккаунт: имя, логин, назначение, роль приложения и необязательное окружение. Секрет задаётся отдельно.",
       "scope": "accounts:write",
@@ -3722,7 +3768,7 @@
       }
     },
     "list_use_cases": {
-      "description": "Найти видимые юзер-кейсы. Все теги и платформы применяются вместе; limit/offset и next_offset — постраничная выдача. Поиск по словам в номере и содержимом. Черновики доступны QA, разработчику — только публикации.",
+      "description": "Найти видимые юзер-кейсы. Все теги и платформы применяются вместе; limit/offset и next_offset — постраничная выдача. Поиск по словам в номере и содержимом. include_content возвращает содержимое видимых ревизий, до 25 кейсов за страницу. Черновики доступны QA, разработчику — только публикации.",
       "scope": "projects:read",
       "role": "developer",
       "write": false,
@@ -3774,6 +3820,11 @@
           "include_subfolders": {
             "default": false,
             "title": "Include Subfolders",
+            "type": "boolean"
+          },
+          "include_content": {
+            "default": false,
+            "title": "Include Content",
             "type": "boolean"
           },
           "status": {

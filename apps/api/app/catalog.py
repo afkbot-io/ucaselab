@@ -17,10 +17,12 @@ Sort = Literal["title", "title_desc", "created", "created_desc"]
 
 
 def text_filter(query, search, *columns):
-    # Treat SQL wildcard characters as text; every word must match a visible field.
-    for word in search.strip().split():
+    # Базовая локаль PostgreSQL может считать регистр только для ASCII.
+    cyrillic = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+    normalized = [func.translate(cast(column, Text), cyrillic, cyrillic.lower()) for column in columns]
+    for word in search.strip().lower().split():
         pattern = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        query = query.where(or_(*(cast(c, Text).ilike(pattern, escape="\\") for c in columns)))
+        query = query.where(or_(*(column.ilike(pattern, escape="\\") for column in normalized)))
     return query
 
 
@@ -47,31 +49,32 @@ def clean_label(value):
 def remember_labels(ctx, values, scope):
     if len(values) > (20 if scope == "platforms" else 30):
         fail("TOO_MANY_LABELS", "Выберите до 30 тегов или до 20 платформ")
-    known = {
-        o.normalized: o
-        for o in ctx.db.scalars(
-            select(m.ProjectLabel).where(
-                m.ProjectLabel.project_id == ctx.project_id, m.ProjectLabel.scope == scope
-            )
-        )
-    }
-    defaults = {v.casefold(): v for v in ("Web", "iOS", "Android", "API", "Desktop")}
-    result, seen = [], set()
+    requested: dict[str, str] = {}
     for raw in values:
         value = clean_label(raw)
         if not value or len(value) > 80:
-            fail("INVALID_LABEL", "Тег или платформа: от 1 до 80 символов")
-        key = value.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
+            fail("INVALID_LABEL", "Введите от 1 до 80 символов")
+        requested.setdefault(value.casefold(), value)
+    if not requested:
+        return []
+    known = {
+        label.normalized: label.value
+        for label in ctx.db.scalars(
+            select(m.ProjectLabel).where(
+                m.ProjectLabel.project_id == ctx.project_id,
+                m.ProjectLabel.scope == scope,
+                m.ProjectLabel.normalized.in_(requested),
+            )
+        )
+    }
+    defaults = {value.casefold(): value for value in ("Web", "iOS", "Android", "API", "Desktop")}
+    result = []
+    for key, value in requested.items():
         if key in known:
-            value = known[key].value
-        elif scope == "platforms":
-            value = defaults.get(key, value)
-        if key not in known:
-            obj = m.ProjectLabel(project_id=ctx.project_id, scope=scope, normalized=key, value=value)
-            ctx.db.add(obj)
-            known[key] = obj
+            value = known[key]
+        else:
+            if scope == "platforms":
+                value = defaults.get(key, value)
+            ctx.db.add(m.ProjectLabel(project_id=ctx.project_id, scope=scope, normalized=key, value=value))
         result.append(value)
     return result

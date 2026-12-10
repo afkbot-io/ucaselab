@@ -31,12 +31,12 @@ test("token catalogue includes later pages and preserves the same bearer through
   expect(first.items.some(project => project.id === anchor.id)).toBe(false);
 
   await page.goto(`/p/${anchor.id}/profile?tab=mcp`);
-  await page.getByRole("button", { name: "Создать токен", exact: true }).click();
-  const create = page.getByRole("dialog", { name: "Новый MCP-токен", exact: true });
+  await page.getByRole("button", { name: "Выпустить токен", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "Новый токен", exact: true });
   const name = "Доступ за первой страницей " + suffix;
   await create.getByLabel("Название", { exact: true }).fill(name);
   await expect(create.getByRole("checkbox", { name: anchor.name, exact: false })).toBeChecked();
-  await create.getByRole("button", { name: "Создать токен", exact: true }).click();
+  await create.getByRole("button", { name: "Выпустить токен", exact: true }).click();
   const reveal = page.getByRole("dialog", { name: "Сохраните токен сейчас", exact: true });
   const raw = await reveal.getByLabel("Созданный MCP-токен", { exact: true }).inputValue();
   await reveal.getByRole("button", { name: "Токен сохранён", exact: true }).click();

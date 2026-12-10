@@ -31,6 +31,8 @@ REST использует ту же границу: POST `/api/actions/{tool_nam
 ## Поиск и каталоги
 
 `list_use_cases` выполняет поиск и пагинацию в PostgreSQL по видимой ревизии: рабочей для QA, опубликованной для разработчика. Параметры: search, folder_id, include_subfolders, without_folder, status, tags, platforms, priority, specification_id, account_id, archived, sort, limit, offset. Слова search объединяются через AND; символы `%` и `_` ищутся буквально. Все выбранные теги и платформы обязательны. Сортировки: created/created_desc, updated/updated_desc (дата ревизии), title/title_desc, key, priority. Ответ содержит total, next_offset, total_project и folder_counts.
+Для выгрузки содержимого всех кейсов вызовите `list_use_cases(include_content=true, limit=25)` и передавайте `next_offset` в следующий вызов, пока он не станет `null`. Для архива повторите с `archived=true`. Выдача подчиняется правам токена и роли в проекте.
+
 
 `list_specifications`, `list_test_accounts`, `list_case_plans`, `list_proposals`, `list_runs`, `list_reports` принимают search, sort, limit и offset; возвращают items, total, next_offset. Общие сортировки: title/title_desc, created/created_desc. У спецификаций независимый фильтр tags; у аккаунтов — environment_id/application_role; у предложений — status/kind/author_id/use_case_id; у планов — status; у прогонов — status/author_id/plan_id; у отчётов — audience/interim/author_id. Права применяются до подсчёта результатов. limit: 1–1000, offset ≥ 0. Значение по умолчанию 500 сохраняет удобство прежних клиентов; UI запрашивает страницы по 50, элементы выбора — по 20.
 
@@ -143,6 +145,8 @@ create_comment_thread принимает body и необязательный an
 | `create_comment` | `comments:write` | developer | Да |
 | `create_comment_thread` | `comments:write` | developer | Да |
 | `create_environment` | `environments:write` | manager | Да |
+| `create_tag` | `use_cases:write` | tester | Да |
+| `create_specification_tag` | `specifications:write` | tester | Да |
 | `create_folder` | `use_cases:write` | tester | Да |
 | `create_project` | `projects:create` | developer | Да |
 | `create_run` | `runs:write` | tester | Да |

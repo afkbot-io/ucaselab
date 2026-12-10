@@ -3228,11 +3228,8 @@ export function ProfilePage({ agentAccess = false }: { agentAccess?: boolean } =
             </div>
             <div className="grow">
               <h2>Подключение MCP</h2>
-              <p>
-                Добавьте адрес MCP-сервера и персональный токен. Доступ
-                ограничивается ролью, разрешениями и выбранными проектами.
-              </p>
-              <code>{location.origin}/mcp/</code>
+
+              <code>{location.origin}/mcp/</code><span className="settings-hint">Streamable HTTP</span>
               <a className="text-link" href="/ai.md">Инструкция для агента</a>
             </div>
             <AsyncButton
@@ -3246,7 +3243,7 @@ export function ProfilePage({ agentAccess = false }: { agentAccess?: boolean } =
             </AsyncButton>
           </div>
           <details className="connection-example">
-            <summary>Пример конфигурации MCP-клиента</summary>
+            <summary>Конфигурация MCP</summary>
             <pre>
               {JSON.stringify(
                 {
@@ -3262,15 +3259,13 @@ export function ProfilePage({ agentAccess = false }: { agentAccess?: boolean } =
                 2,
               )}
             </pre>
-            <small>
-              Сервер использует Streamable HTTP и персональные Bearer-токены.
-            </small>
+
           </details>
           <div className="inline spaced">
             <h2>Персональные токены</h2>
             <Button onClick={() => setCreate(true)}>
               <Plus size={15} />
-              Создать токен
+              Выпустить токен
             </Button>
           </div>
           {tokens.loading ? (
@@ -3280,8 +3275,7 @@ export function ProfilePage({ agentAccess = false }: { agentAccess?: boolean } =
           ) : !tokens.data?.items.length ? (
             <div className="panel">
               <Empty
-                title="Выдайте агенту доступ"
-                description="Создайте отдельный токен для каждого агента. Ограничьте его проектами и отзывайте при необходимости."
+                title="Нет токенов"
                 icon={<KeyRound size={26} />}
               />
             </div>
@@ -3457,6 +3451,10 @@ function TokenForm({
   }, []);
   const projects = catalogue.data?.items || knownProjects;
   const activeProjects = projects.filter((project) => !project.archived);
+  const [projectSearch, setProjectSearch] = useState("");
+  const matchingProjects = activeProjects.filter(({ name }) =>
+    name.toLocaleLowerCase().includes(projectSearch.trim().toLocaleLowerCase())
+  );
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const cataloguePending = catalogue.loading || !!catalogue.error;
   const [mode, setMode] = useState<"selected" | "all">(token?.project_access || "selected");
@@ -3464,7 +3462,7 @@ function TokenForm({
   const [conflict, setConflict] = useState(false);
   const selectedProject = useProject()?.project;
   const [name, setName] = useState(""),
-    [days, setDays] = useState(90),
+    [days, setDays] = useState(30),
     [projectIds, setProjects] = useState<string[]>(
       token ? token.project_ids : selectedProject
         ? [selectedProject.id]
@@ -3497,7 +3495,7 @@ function TokenForm({
     full: availableScopes,
   };
   return (
-    <Dialog title={token ? "Изменить доступ" : "Новый MCP-токен"} onClose={close} wide>
+    <Dialog title={token ? "Изменить доступ" : "Новый токен"} onClose={close} wide>
       <Form
         errorResetKey={version}
         onSubmit={async () => {
@@ -3550,14 +3548,21 @@ function TokenForm({
               <label className="check-label" key={value}><input type="radio" name="project-access" value={value}
                 checked={mode === value} onChange={() => setMode(value)} />{label}</label>
             ))}
-            {mode === "all" && <p className="settings-hint">Доступ меняется вместе с вашим членством и ролью в проектах.</p>}
             {catalogue.loading ? <Loading /> : catalogue.error ? <ErrorState error={catalogue.error} retry={catalogue.reload} /> : null}
             {mode === "selected" && <>
-            <h3>Доступные проекты</h3>
-            <p className="settings-hint">{token && !projectIds.length ? "Проекты не выбраны: токен не получит доступ ни к одному проекту." : "Выберите один или несколько проектов."}</p>
-            {!catalogue.loading && !catalogue.error && activeProjects.length === 0 && <p className="settings-hint">Нет доступных активных проектов. Режим «Все проекты» включит проекты, к которым вы получите доступ позднее.</p>}
+            {token && !projectIds.length && <p className="settings-hint">У токена не будет доступа к проектам.</p>}
+            {activeProjects.length > 8 && (
+              <Field label="Поиск проектов">
+                <input type="search" value={projectSearch} onChange={(event) => setProjectSearch(event.target.value)} />
+              </Field>
+            )}
+            {!catalogue.loading && !catalogue.error && (
+              matchingProjects.length === 0 && <p className="settings-hint">
+                {activeProjects.length ? "Нет подходящих проектов" : "Нет доступных активных проектов"}
+              </p>
+            )}
             <div className="token-project-list" role="region" aria-label="Список проектов" aria-busy={catalogue.loading} tabIndex={0}>
-            {activeProjects.map((p) => (
+            {matchingProjects.map((p) => (
                 <label className="plan-check" key={p.id}>
                   <input
                     type="checkbox"
@@ -3599,7 +3604,7 @@ function TokenForm({
             </>}
           </fieldset>
           {!token && <div>
-            <h3>Разрешения токена</h3>
+            <h3>Разрешения</h3>
             <div className="inline scope-presets">
               {[
                 ["read", "Чтение"],
@@ -3637,7 +3642,6 @@ function TokenForm({
             </div>
           </div>}
         </div>
-        {token && <p className="settings-hint">Секрет, разрешения и срок действия токена сохраняются.</p>}
         {conflict && <div className="note">Настройки изменились. Ваш выбор сохранён в форме.
           <AsyncButton type="button" variant="secondary" onAction={async () => {
             const latest = await request<{ items: TokenInfo[] }>("/tokens");
@@ -3658,7 +3662,7 @@ function TokenForm({
             Отмена
           </Button>
           <Button type="submit" disabled={!scopes.length || catalogue.loading || !!catalogue.error || conflict || (!token && mode === "selected" && !projectIds.length)}>
-            {token ? "Сохранить доступ" : "Создать токен"}
+            {token ? "Сохранить доступ" : "Выпустить токен"}
           </Button>
         </div>
       </Form>
